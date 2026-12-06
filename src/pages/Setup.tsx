@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { HardDrive, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { useI18n } from "../i18n";
+import { updateSettings } from "../storage/settings";
+import { navigate } from "../router";
+import { Button, Logo } from "../components/ui";
+import { StorageStatus } from "../components/StorageStatus";
+import { ThemeLanguage } from "../components/SettingsDialog";
+
+const TOTAL = 3;
+
+export default function Setup() {
+  const { t } = useI18n();
+  const [step, setStep] = useState(1);
+  const [granted, setGranted] = useState<boolean | null>(null);
+
+  function finish() {
+    updateSettings({ setupDone: true });
+    navigate("/");
+  }
+
+  return (
+    <main className="flex min-h-full items-center justify-center p-4">
+      <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-sm sm:p-9">
+        <div className="mb-8 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Logo />
+            <span className="font-semibold">{t("app.name")}</span>
+          </div>
+          <div className="flex items-center gap-3" aria-label={t("setup.steps", { current: step, total: TOTAL })}>
+            <div className="flex gap-1.5" aria-hidden="true">
+              {Array.from({ length: TOTAL }, (_, i) => (
+                <span key={i} className={`h-1.5 w-8 rounded-full ${i < step ? "bg-accent" : "bg-line"}`} />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {step === 1 && (
+          <section>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("setup.welcome.title")}</h1>
+            <p className="mt-3 max-w-prose text-muted">{t("setup.welcome.body")}</p>
+            <div role="note" className="mt-6 flex gap-3 rounded-md border border-line bg-sunken p-4">
+              <ShieldAlert size={20} className="mt-0.5 shrink-0 text-accent" />
+              <div>
+                <p className="text-sm font-medium">{t("setup.welcome.noticeTitle")}</p>
+                <p className="mt-1 text-sm text-muted">{t("setup.welcome.notice")}</p>
+              </div>
+            </div>
+            <div className="mt-8 flex justify-end">
+              <Button variant="primary" onClick={() => setStep(2)}>{t("setup.welcome.start")}</Button>
+            </div>
+          </section>
+        )}
+
+        {step === 2 && (
+          <section>
+            <div className="mb-3 flex items-center gap-2 text-accent"><HardDrive size={20} /></div>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("setup.storage.title")}</h1>
+            <p className="mt-3 text-muted">{t("setup.storage.body")}</p>
+            <div className="mt-5"><StorageStatus onResult={setGranted} /></div>
+            <p role={granted === false ? "alert" : "status"} className={`mt-3 text-sm ${granted === false ? "text-danger" : "text-accent"}`}>
+              {granted === true && t("setup.storage.granted")}
+              {granted === false && t("setup.storage.denied")}
+            </p>
+            <p className="mt-3 text-sm text-muted">{t("setup.storage.warning")}</p>
+            <div className="mt-8 flex justify-between">
+              <Button variant="ghost" onClick={() => setStep(1)}>{t("common.back")}</Button>
+              <Button variant={granted ? "primary" : "secondary"} onClick={() => setStep(3)}>
+                {granted ? t("common.continue") : t("setup.storage.continueAnyway")}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {step === 3 && (
+          <section>
+            <div className="mb-3 flex items-center gap-2 text-accent"><SlidersHorizontal size={20} /></div>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("setup.preferences.title")}</h1>
+            <p className="mt-3 text-muted">{t("setup.preferences.body")}</p>
+            <div className="mt-6"><ThemeLanguage /></div>
+            <div className="mt-8 flex justify-between">
+              <Button variant="ghost" onClick={() => setStep(2)}>{t("common.back")}</Button>
+              <Button variant="primary" onClick={finish}>{t("setup.preferences.finish")}</Button>
+            </div>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

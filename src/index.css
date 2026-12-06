@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --sunken: #eceff1;
+  --line: #d9dfe3;
+  --fg: #14191d;
+  --muted: #5b6770;
+  --accent: #0e7c86;
+  --accent-fg: #ffffff;
+  --danger: #bf3029;
+}
+.dark {
+  --bg: #14171a;
+  --surface: #1b1f23;
+  --sunken: #101316;
+  --line: #2b3238;
+  --fg: #e8ecef;
+  --muted: #8b979f;
+  --accent: #3bb6c2;
+  --accent-fg: #06272b;
+  --danger: #ef6b64;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

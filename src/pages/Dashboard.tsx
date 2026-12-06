@@ -1,0 +1,261 @@
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Search, Settings } from "lucide-react";
+import { useI18n } from "../i18n";
+import { updateSettings, useSettings, type SortBy } from "../storage/settings";
+import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
+import { navigate } from "../router";
+import { Badge, Button, Logo } from "../components/ui";
+import { Dialog } from "../components/Dialog";
+import { SettingsDialog } from "../components/SettingsDialog";
+import { FolderCard, ProjectCard } from "../components/ProjectCard";
+
+type Modal =
+  | { kind: "new-project" }
+  | { kind: "new-folder" }
+  | { kind: "rename"; project: Project }
+  | { kind: "delete"; project: Project }
+  | { kind: "settings" }
+  | null;
+
+export default function Dashboard() {
+  const { t } = useI18n();
+  const { view, sortBy, sortDir } = useSettings();
+  const { projects, folders, loading, error, refresh } = useLibrary();
+  const [query, setQuery] = useState("");
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [modal, setModal] = useState<Modal>(null);
+  const [name, setName] = useState("");
+
+  const folder = folders.find((f) => f.id === folderId) ?? null;
+  const q = query.trim().toLowerCase();
+
+  const visibleProjects = useMemo(() => {
+    const dir = sortDir === "asc" ? 1 : -1;
+    const key = (p: Project) => (sortBy === "name" ? p.name.toLowerCase() : sortBy === "created" ? p.createdAt : p.updatedAt);
+    return projects
+      .filter((p) => (q ? p.name.toLowerCase().includes(q) : p.folderId === (folder?.id ?? null)))
+      .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * dir);
+  }, [projects, q, folder, sortBy, sortDir]);
+
+  const visibleFolders = useMemo(
+    () => (q || folder ? [] : [...folders].sort((a, b) => a.name.localeCompare(b.name))),
+    [folders, q, folder],
+  );
+
+  const close = () => setModal(null);
+  const openModal = (m: Modal, initial = "") => { setName(initial); setModal(m); };
+  const trimmed = name.trim();
+
+  async function submit() {
+    if (!modal) return;
+    if (modal.kind === "new-project" && trimmed) {
+      const p = await createProject(trimmed, folder?.id ?? null);
+      close();
+      navigate(`/project/${p.id}`);
+      return;
+    }
+    if (modal.kind === "new-folder" && trimmed) await createFolder(trimmed);
+    if (modal.kind === "rename" && trimmed) await renameProject(modal.project, trimmed);
+    if (modal.kind === "delete") await deleteProject(modal.project.id);
+    close();
+    await refresh();
+  }
+
+  const sortOptions: { by: SortBy; label: string }[] = [
+    { by: "modified", label: t("dashboard.sort.modified") },
+    { by: "created", label: t("dashboard.sort.created") },
+    { by: "name", label: t("dashboard.sort.name") },
+  ];
+  const isEmpty = !loading && !error && projects.length === 0 && folders.length === 0;
+  const noResults = !loading && !isEmpty && visibleProjects.length === 0 && visibleFolders.length === 0;
+
+  const railBtn = "flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg";
+
+  return (
+    <div className="flex h-full">
+      <nav className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3" aria-label="Main">
+        <div className="mb-2"><Logo size={34} /></div>
+        <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
+          <FilePlus2 size={20} />
+        </button>
+        <div className="mt-auto flex flex-col gap-2">
+          <button className={railBtn} aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal({ kind: "settings" })}>
+            <Settings size={20} />
+          </button>
+          <a className={railBtn} aria-label={t("nav.help")} title={t("nav.help")} href="https://typst.app/docs" target="_blank" rel="noreferrer">
+            <HelpCircle size={20} />
+          </a>
+        </div>
+      </nav>
+
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl px-6 py-6">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-md">
+              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("dashboard.search")}
+                aria-label={t("dashboard.search")}
+                className="w-full rounded-md border border-line bg-surface py-2.5 pl-9 pr-3 text-sm placeholder:text-muted"
+              />
+            </div>
+            <Badge>{t("app.unofficial")}</Badge>
+          </header>
+
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button
+              onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}
+              className="flex w-72 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent"
+            >
+              <FilePlus2 size={20} className="text-accent" />
+              <span>
+                <span className="block text-sm font-semibold">{t("dashboard.emptyProject")}</span>
+                <span className="block text-xs text-muted">{t("dashboard.emptyProjectHint")}</span>
+              </span>
+            </button>
+            <button
+              disabled
+              className="flex w-72 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left opacity-60"
+            >
+              <Layers size={20} className="text-muted" />
+              <span className="flex-1">
+                <span className="block text-sm font-semibold">{t("dashboard.fromTemplate")}</span>
+                <span className="block text-xs text-muted">{t("dashboard.fromTemplateHint")}</span>
+              </span>
+              <Badge>{t("common.soon")}</Badge>
+            </button>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="flex items-center gap-1.5 text-lg font-semibold">
+              <button onClick={() => setFolderId(null)} className={folder ? "text-muted hover:text-fg" : ""}>{t("dashboard.myProjects")}</button>
+              {folder && (<><ChevronRight size={16} className="text-muted" /><span>{folder.name}</span></>)}
+            </h1>
+            <div className="flex items-center gap-2">
+              <Button onClick={() => openModal({ kind: "new-folder" }, t("project.defaultFolderName"))}>
+                <FolderPlus size={16} /> {t("dashboard.newFolder")}
+              </Button>
+              <div className="inline-flex rounded-md border border-line bg-surface p-0.5" role="group">
+                {([["grid", LayoutGrid, "dashboard.gridView"], ["list", List, "dashboard.listView"]] as const).map(([v, Icon, label]) => (
+                  <button
+                    key={v}
+                    aria-label={t(label)}
+                    title={t(label)}
+                    aria-pressed={view === v}
+                    onClick={() => updateSettings({ view: v })}
+                    className={`rounded p-1.5 ${view === v ? "bg-sunken text-accent" : "text-muted hover:text-fg"}`}
+                  >
+                    <Icon size={16} />
+                  </button>
+                ))}
+              </div>
+              <label className="relative">
+                <span className="sr-only">{t("dashboard.sortBy")}</span>
+                <select
+                  value={`${sortBy}:${sortDir}`}
+                  onChange={(e) => {
+                    const [by, dir] = e.target.value.split(":") as [SortBy, "asc" | "desc"];
+                    updateSettings({ sortBy: by, sortDir: dir });
+                  }}
+                  className="appearance-none rounded-md border border-line bg-surface py-2 pl-3 pr-8 text-sm"
+                >
+                  {sortOptions.flatMap((o) => [
+                    <option key={`${o.by}:desc`} value={`${o.by}:desc`}>
+                      {o.label}, {o.by === "name" ? t("dashboard.sort.za") : t("dashboard.sort.newest")}
+                    </option>,
+                    <option key={`${o.by}:asc`} value={`${o.by}:asc`}>
+                      {o.label}, {o.by === "name" ? t("dashboard.sort.az") : t("dashboard.sort.oldest")}
+                    </option>,
+                  ])}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" />
+              </label>
+            </div>
+          </div>
+
+          <section className="mt-5" aria-live="polite">
+            {error && <p role="alert" className="text-sm text-danger">{t("dashboard.loadError")}</p>}
+            {isEmpty && (
+              <div className="rounded-lg border border-dashed border-line px-6 py-14 text-center">
+                <p className="font-medium">{t("dashboard.emptyTitle")}</p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{t("dashboard.emptyBody")}</p>
+                <Button variant="primary" className="mt-5" onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
+                  <FilePlus2 size={16} /> {t("dashboard.emptyProject")}
+                </Button>
+              </div>
+            )}
+            {noResults && (
+              <div className="py-10 text-center">
+                <p className="font-medium">{q ? t("dashboard.noResultsTitle", { query }) : t("dashboard.folderEmpty")}</p>
+                {q && <p className="mt-1 text-sm text-muted">{t("dashboard.noResultsBody")}</p>}
+              </div>
+            )}
+            <div className={view === "grid" ? "flex flex-wrap gap-6" : "border-t border-line"}>
+              {visibleFolders.map((f) => (
+                <FolderCard key={f.id} folder={f} view={view} count={projects.filter((p) => p.folderId === f.id).length} onOpen={() => setFolderId(f.id)} />
+              ))}
+              {visibleProjects.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  project={p}
+                  view={view}
+                  onOpen={() => navigate(`/project/${p.id}`)}
+                  onDuplicate={async () => { await duplicateProject(p, `${p.name} (${t("project.copySuffix")})`); await refresh(); }}
+                  onRename={() => openModal({ kind: "rename", project: p }, p.name)}
+                  onDelete={() => openModal({ kind: "delete", project: p })}
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+
+      {modal?.kind === "settings" && <SettingsDialog onClose={close} />}
+
+      {modal && modal.kind !== "settings" && (
+        <Dialog
+          title={
+            modal.kind === "new-project" ? t("project.newTitle")
+            : modal.kind === "new-folder" ? t("project.folderTitle")
+            : modal.kind === "rename" ? t("project.renameTitle")
+            : t("project.deleteTitle", { name: modal.project.name })
+          }
+          onClose={close}
+          footer={
+            <>
+              <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
+              <Button
+                variant={modal.kind === "delete" ? "danger" : "primary"}
+                disabled={modal.kind !== "delete" && !trimmed}
+                onClick={submit}
+              >
+                {modal.kind === "delete" ? t("common.delete") : modal.kind === "rename" ? t("common.save") : t("common.create")}
+              </Button>
+            </>
+          }
+        >
+          {modal.kind === "delete" ? (
+            <p className="text-sm text-muted">{t("project.deleteBody")}</p>
+          ) : (
+            <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+              <label htmlFor="name" className="mb-1.5 block text-sm font-medium">
+                {modal.kind === "new-folder" ? t("project.folderNameLabel") : t("project.nameLabel")}
+              </label>
+              <input
+                id="name"
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-md border border-line bg-bg px-3 py-2 text-sm"
+              />
+            </form>
+          )}
+        </Dialog>
+      )}
+    </div>
+  );
+}
