@@ -41,3 +41,9 @@ html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Preview: the SVG ships an invisible text layer for selection; keep it invisible. */
+.typst-preview > svg { background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); margin: 0 auto 16px; }
+.typst-preview .tsel { color: transparent; white-space: nowrap; line-height: 1; text-align: justify; text-align-last: justify; user-select: text; }
+.typst-preview .tsel::selection { color: transparent; background: rgb(59 130 246 / 0.35); }
+.typst-preview foreignObject { overflow: visible; }

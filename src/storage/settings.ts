@@ -14,7 +14,7 @@ export interface Settings {
   sortDir: SortDir;
 }
 
-const KEY = "ilovetypst.settings.v1";
+const KEY = "ilovetyp.settings.v1";
 const defaults: Settings = {
   setupDone: false,
   theme: "system",

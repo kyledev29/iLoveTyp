@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { copyProject, createProjectFiles, removeProjectFiles } from "../project/fs";
 
 export interface Project {
   id: string;
@@ -19,7 +20,7 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open("ilovetypst", 1);
+    const req = indexedDB.open("ilovetyp", 1);
     req.onupgradeneeded = () => {
       req.result.createObjectStore("projects", { keyPath: "id" });
       req.result.createObjectStore("folders", { keyPath: "id" });
@@ -45,19 +46,29 @@ export const getProject = (id: string) => run<Project | undefined>("projects", "
 const putProject = (p: Project) => run("projects", "readwrite", (s) => s.put(p));
 const putFolder = (f: Folder) => run("folders", "readwrite", (s) => s.put(f));
 
-export async function createProject(name: string, folderId: string | null): Promise<Project> {
+export async function createProject(name: string, folderId: string | null, withFiles = true): Promise<Project> {
   const now = Date.now();
   const p: Project = { id: crypto.randomUUID(), name, folderId, createdAt: now, updatedAt: now };
+  if (withFiles) await createProjectFiles(p.id);
   await putProject(p);
   return p;
+}
+export async function touchProject(id: string) {
+  const p = await getProject(id);
+  if (p) await putProject({ ...p, updatedAt: Date.now() });
 }
 export async function renameProject(p: Project, name: string) {
   await putProject({ ...p, name, updatedAt: Date.now() });
 }
 export async function duplicateProject(p: Project, copyName: string) {
-  return createProject(copyName, p.folderId);
+  const copy = await createProject(copyName, p.folderId, false);
+  await copyProject(p.id, copy.id);
+  return copy;
 }
-export const deleteProject = (id: string) => run("projects", "readwrite", (s) => s.delete(id));
+export async function deleteProject(id: string) {
+  await run("projects", "readwrite", (s) => s.delete(id));
+  await removeProjectFiles(id);
+}
 
 export async function createFolder(name: string): Promise<Folder> {
   const now = Date.now();

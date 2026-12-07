@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0e7c86" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>iLoveTypst</title>
+    <title>iLoveTyp</title>
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       try {
-        var s = JSON.parse(localStorage.getItem("ilovetypst.settings.v1") || "{}");
+        var s = JSON.parse(localStorage.getItem("ilovetyp.settings.v1") || "{}");
         var dark = s.theme === "dark" || ((!s.theme || s.theme === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
         document.documentElement.style.colorScheme = dark ? "dark" : "light";

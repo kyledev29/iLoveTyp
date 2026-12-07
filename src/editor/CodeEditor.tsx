@@ -1,0 +1,111 @@
+import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
+import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { typst_lezer } from "codemirror-lang-typst/lezer";
+import type { Diagnostic } from "../compiler/protocol";
+
+export interface CodeEditorHandle { view: () => EditorView | null }
+
+const theme = EditorView.theme({
+  "&": { height: "100%", backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "13.5px" },
+  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55" },
+  ".cm-content": { caretColor: "var(--accent)", padding: "8px 0" },
+  ".cm-gutters": { backgroundColor: "var(--sunken)", color: "var(--muted)", border: "none" },
+  ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 7%, transparent)" },
+  ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--fg)" },
+  "&.cm-focused .cm-cursor": { borderLeftColor: "var(--accent)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "color-mix(in srgb, var(--accent) 28%, transparent)" },
+  ".cm-tooltip": { backgroundColor: "var(--surface)", color: "var(--fg)", border: "1px solid var(--line)", borderRadius: "6px" },
+  ".cm-panels": { backgroundColor: "var(--sunken)", color: "var(--fg)" },
+  ".cm-diag-error": { textDecoration: "underline wavy var(--danger)", textUnderlineOffset: "3px" },
+  ".cm-diag-warning": { textDecoration: "underline wavy #d99a00", textUnderlineOffset: "3px" },
+  ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--accent) 30%, transparent)" },
+});
+
+const setDiagnostics = StateEffect.define<DecorationSet>();
+/** Compiler diagnostics as underlines. Kept apart from @codemirror/lint so the language's own linter cannot erase them. */
+const diagnosticField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    value = value.map(tr.changes);
+    for (const e of tr.effects) if (e.is(setDiagnostics)) value = e.value;
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+function toDecorations(state: EditorState, diags: Diagnostic[]): DecorationSet {
+  const doc = state.doc;
+  const pos = (p: { line: number; col: number }) => {
+    const l = doc.line(Math.min(p.line + 1, doc.lines));
+    return Math.min(l.from + p.col, l.to);
+  };
+  const ranges = diags.map((d) => {
+    const from = pos(d.from);
+    let to = pos(d.to);
+    if (to <= from) to = Math.min(from + 1, doc.length);
+    return Decoration.mark({ class: d.severity === "warning" ? "cm-diag-warning" : "cm-diag-error", attributes: { title: d.message } }).range(from, Math.max(to, from));
+  }).filter((r) => r.to > r.from);
+  return Decoration.set(ranges, true);
+}
+
+interface Props {
+  /** Identity of the open file; changing it swaps the document and resets undo history. */
+  docKey: string;
+  initial: string;
+  dark: boolean;
+  wrap: boolean;
+  diagnostics: Diagnostic[];
+  onChange: (text: string) => void;
+}
+
+export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
+  { docKey, initial, dark, wrap, diagnostics, onChange }, ref,
+) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const latest = useRef({ onChange, diagnostics, initial });
+  latest.current = { onChange, diagnostics, initial };
+  const shownKey = useRef<string | null>(null);
+
+  useImperativeHandle(ref, () => ({ view: () => view.current }), []);
+
+  const extensions = (): Extension[] => [
+    lineNumbers(), foldGutter(), diagnosticField, highlightActiveLine(), highlightActiveLineGutter(),
+    history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
+    autocompletion(), highlightSelectionMatches(), search({ top: true }),
+    typst_lezer(),
+    EditorView.darkTheme.of(dark),
+    wrap ? EditorView.lineWrapping : [],
+    theme,
+    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
+    EditorView.updateListener.of((u) => { if (u.docChanged) latest.current.onChange(u.state.doc.toString()); }),
+  ];
+
+  // (Re)create the state when the file, theme or wrapping changes.
+  useEffect(() => {
+    if (!host.current) return;
+    // Same file (theme/wrap toggled): keep what is typed. New file: start from its saved text.
+    const keep = view.current && shownKey.current === docKey;
+    const doc = keep ? view.current!.state.doc.toString() : latest.current.initial;
+    shownKey.current = docKey;
+    const state = EditorState.create({ doc, extensions: extensions() });
+    if (!view.current) view.current = new EditorView({ state, parent: host.current });
+    else view.current.setState(state);
+    view.current.dispatch({ effects: setDiagnostics.of(toDecorations(view.current.state, latest.current.diagnostics)) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docKey, dark, wrap]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (v) v.dispatch({ effects: setDiagnostics.of(toDecorations(v.state, diagnostics)) });
+  }, [diagnostics]);
+
+  useEffect(() => () => { view.current?.destroy(); view.current = null; }, []);
+
+  return <div ref={host} className="h-full min-h-0 overflow-hidden" />;
+});

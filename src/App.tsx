@@ -2,7 +2,7 @@ import { useRoute } from "./router";
 import { useSettings } from "./storage/settings";
 import Setup from "./pages/Setup";
 import Dashboard from "./pages/Dashboard";
-import EditorStub from "./pages/EditorStub";
+import Editor from "./pages/Editor";
 
 export default function App() {
   const { setupDone } = useSettings();
@@ -12,6 +12,6 @@ export default function App() {
   if (!setupDone) return <Setup />;
 
   const m = route.match(/^\/project\/([\w-]+)$/);
-  if (m) return <EditorStub id={m[1]} />;
+  if (m) return <Editor key={m[1]} id={m[1]} />;
   return <Dashboard />;
 }

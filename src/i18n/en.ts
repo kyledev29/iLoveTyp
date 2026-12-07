@@ -1,5 +1,5 @@
 export const en = {
-  app: { name: "iLoveTypst", unofficial: "Unofficial" },
+  app: { name: "iLoveTyp", unofficial: "Unofficial" },
   common: {
     continue: "Continue",
     back: "Back",
@@ -16,11 +16,11 @@ export const en = {
   setup: {
     steps: "Step {current} of {total}",
     welcome: {
-      title: "Welcome to iLoveTypst",
+      title: "Welcome to iLoveTyp",
       body: "A Typst editor that runs in your browser and keeps working without an internet connection. Your projects stay on this device.",
       noticeTitle: "This is not the official Typst web app",
       notice:
-        "iLoveTypst is an independent community project. It is not made, endorsed or supported by Typst GmbH. Typst and its logo belong to their respective owners.",
+        "iLoveTyp is an independent community project. It is not made, endorsed or supported by Typst GmbH. Typst and its logo belong to their respective owners.",
       start: "Get started",
     },
     storage: {
@@ -61,7 +61,7 @@ export const en = {
     storage: "Local storage",
     about: "About",
     aboutBody:
-      "iLoveTypst is an unofficial, community-built Typst editor that runs locally in your browser. Not affiliated with Typst GmbH.",
+      "iLoveTyp is an unofficial, community-built Typst editor that runs locally in your browser. Not affiliated with Typst GmbH.",
     version: "Version {version}",
   },
   nav: { home: "Projects", newProject: "New project", settings: "Settings", help: "Help" },
@@ -108,10 +108,52 @@ export const en = {
     download: "Download (coming soon)",
     duplicate: "Duplicate",
     copySuffix: "copy",
-    stubTitle: "The editor arrives in the next stage",
-    stubBody: "Project “{name}” is saved on this device. The code editor and live preview come next.",
     backToDashboard: "Back to projects",
     notFound: "This project does not exist on this device.",
+  },
+  editor: {
+    back: "Back to projects",
+    menu: { file: "File", edit: "Edit", view: "View", help: "Help" },
+    file: {
+      newFile: "New file", upload: "Upload file", rename: "Rename file", delete: "Delete file",
+      exportPdf: "Export as PDF", exportSvg: "Export as SVG", exportPng: "Export as PNG", export: "Export",
+      newFilePrompt: "File name (folders allowed, e.g. chapters/intro.typ)", renamePrompt: "New name",
+      deleteConfirm: "Delete “{name}”? This cannot be undone.", exists: "A file named “{name}” already exists.",
+    },
+    edit: { undo: "Undo", redo: "Redo", find: "Find in file", findInProject: "Search in project", goToLine: "Go to line" },
+    view: {
+      filesPanel: "File panel", searchPanel: "Search panel", outlinePanel: "Outline panel", improvePanel: "Improve panel",
+      both: "Show both panels", editorOnly: "Only show editor", previewOnly: "Only show preview",
+      wrap: "Wrap lines", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    },
+    help: { docs: "Typst documentation (online)", about: "About iLoveTyp" },
+    panels: { files: "Files", search: "Search & Replace", outline: "Outline", improve: "Improve" },
+    files: { setMain: "Preview this file" },
+    search: {
+      find: "Find", replace: "Replace", replaceAll: "Replace all", case: "Match case", word: "Whole word",
+      regex: "Regular expression", invalid: "Invalid regular expression.", count: "{count} matches",
+    },
+    outline: { empty: "No headings in this file." },
+    problems: {
+      none: "No problems found.",
+      offline: "Not installed, and you are offline. Connect once to download it.",
+      "download-failed": "Could not download this package.",
+      "not-installed": "Not installed.",
+    },
+    toolbar: {
+      bold: "Bold", italic: "Italic", underline: "Underline", heading: "Heading", bullets: "Bulleted list",
+      numbers: "Numbered list", math: "Math", code: "Code", reference: "Reference",
+    },
+    status: {
+      loadingEngine: "Loading the Typst engine…", loadingHint: "The first start downloads about 27 MB. It is cached for offline use afterwards.",
+      engineFailed: "The Typst engine could not start.", retry: "Retry",
+      compiling: "Compiling…", compiled: "Compiled in {ms} ms", failed: "Compile failed",
+      errors: "{count} errors", warnings: "{count} warnings", downloaded: "Downloaded {count} package(s) for offline use.",
+      noMain: "No .typ file to preview. Create one in the Files panel.",
+      binary: "This file cannot be edited as text.", exportFailed: "Export failed: {message}",
+    },
+    zoom: "Zoom",
+    resize: "Resize panels",
   },
 };
 
