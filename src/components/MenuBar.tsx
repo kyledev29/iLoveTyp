@@ -1,23 +1,52 @@
-import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown } from "lucide-react";
 
 export type MenuItem =
   | "sep"
   | { label: string; shortcut?: string; checked?: boolean; disabled?: boolean; onClick: () => void };
 export interface Menu { label: string; items: MenuItem[] }
 
-export function MenuBar({ menus }: { menus: Menu[] }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => void }) {
+  return (
+    <>
+      {items.map((it, j) =>
+        it === "sep" ? (
+          <div key={j} className="my-1 border-t border-line" role="separator" />
+        ) : (
+          <button
+            key={j}
+            role="menuitem"
+            disabled={it.disabled}
+            onClick={() => { onPick(); it.onClick(); }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-sunken disabled:pointer-events-none disabled:opacity-40"
+          >
+            <span className="w-4 shrink-0">{it.checked && <Check size={14} />}</span>
+            <span className="flex-1 whitespace-nowrap">{it.label}</span>
+            {it.shortcut && <span className="pl-4 text-xs text-muted">{it.shortcut}</span>}
+          </button>
+        ),
+      )}
+    </>
+  );
+}
 
+const panelCls = "absolute top-full z-40 mt-1 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-line bg-surface py-1 shadow-lg";
+
+function useDismiss(open: boolean, close: () => void, root: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
-    if (open === null) return;
-    const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(null); };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     addEventListener("mousedown", down);
     addEventListener("keydown", key);
     return () => { removeEventListener("mousedown", down); removeEventListener("keydown", key); };
-  }, [open]);
+  }, [open, close, root]);
+}
+
+export function MenuBar({ menus }: { menus: Menu[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(open !== null, () => setOpen(null), root);
 
   return (
     <div ref={root} className="flex items-center text-sm" role="menubar">
@@ -34,28 +63,63 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
             {m.label}
           </button>
           {open === i && (
-            <div role="menu" className="absolute left-0 top-full z-40 mt-1 min-w-56 rounded-md border border-line bg-surface py-1 shadow-lg">
-              {m.items.map((it, j) =>
-                it === "sep" ? (
-                  <div key={j} className="my-1 border-t border-line" />
-                ) : (
-                  <button
-                    key={j}
-                    role="menuitem"
-                    disabled={it.disabled}
-                    onClick={() => { setOpen(null); it.onClick(); }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-sunken disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <span className="w-4">{it.checked && <Check size={14} />}</span>
-                    <span className="flex-1">{it.label}</span>
-                    {it.shortcut && <span className="text-xs text-muted">{it.shortcut}</span>}
-                  </button>
-                ),
-              )}
+            <div role="menu" className={`${panelCls} left-0`}>
+              <MenuList items={m.items} onPick={() => setOpen(null)} />
             </div>
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A button with a drop-down; the panel opens towards the screen edge so it never overflows. */
+export function DropdownButton({
+  label, icon, items, onMain, mainLabel, primary,
+}: { label: string; icon?: ReactNode; items: MenuItem[]; onMain?: () => void; mainLabel?: string; primary?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), root);
+  const tone = primary ? "bg-accent text-accent-fg hover:brightness-110" : "border border-line bg-surface hover:bg-sunken";
+  return (
+    <div ref={root} className="relative inline-flex">
+      {onMain && (
+        <button onClick={onMain} aria-label={mainLabel ?? label} title={mainLabel ?? label}
+          className={`inline-flex items-center gap-1.5 rounded-l-md px-2.5 py-1.5 text-sm font-medium ${tone}`}>
+          {icon}<span className="hidden md:inline">{label}</span>
+        </button>
+      )}
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label}
+        className={`inline-flex items-center gap-1.5 px-2 py-1.5 text-sm font-medium ${onMain ? "rounded-r-md border-l border-white/20" : "rounded-md px-2.5"} ${tone}`}>
+        {!onMain && <>{icon}<span>{label}</span></>}
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div role="menu" className={`${panelCls} right-0`}>
+          <MenuList items={items} onPick={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Right-click menu at a fixed position, clamped to the viewport. */
+export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ x, y });
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ x: Math.max(4, Math.min(x, innerWidth - r.width - 4)), y: Math.max(4, Math.min(y, innerHeight - r.height - 4)) });
+  }, [x, y]);
+  useDismiss(true, onClose, ref);
+  useEffect(() => {
+    addEventListener("blur", onClose); addEventListener("resize", onClose); addEventListener("scroll", onClose, true);
+    return () => { removeEventListener("blur", onClose); removeEventListener("resize", onClose); removeEventListener("scroll", onClose, true); };
+  }, [onClose]);
+  return (
+    <div ref={ref} role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}
+      className="fixed z-50 min-w-48 rounded-md border border-line bg-surface py-1 shadow-lg">
+      <MenuList items={items} onPick={onClose} />
     </div>
   );
 }

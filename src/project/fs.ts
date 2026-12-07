@@ -83,3 +83,60 @@ export async function removeProjectFiles(id: string) {
 
 export const opfsSupported = () =>
   typeof navigator !== "undefined" && !!navigator.storage && "getDirectory" in navigator.storage;
+
+/* ---------------- tree operations (file manager) ---------------- */
+export interface Tree { files: FileEntry[]; dirs: string[] }
+
+export async function listTree(id: string): Promise<Tree> {
+  const files: FileEntry[] = [];
+  const dirs: string[] = [];
+  async function rec(dir: FileSystemDirectoryHandle, prefix: string) {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === "directory") {
+        dirs.push(`${prefix}${name}`);
+        await rec(h as FileSystemDirectoryHandle, `${prefix}${name}/`);
+      } else files.push({ path: prefix + name, size: (await (h as FileSystemFileHandle).getFile()).size });
+    }
+  }
+  await rec(await projectDir(id), "");
+  return { files: files.sort((a, b) => a.path.localeCompare(b.path)), dirs: dirs.sort() };
+}
+
+export async function createDir(id: string, path: string) {
+  await walk(await projectDir(id), split(path), true);
+}
+
+async function isDir(id: string, path: string) {
+  try { await walk(await projectDir(id), split(path), false); return true; } catch { return false; }
+}
+
+async function copyDir(src: FileSystemDirectoryHandle, dst: FileSystemDirectoryHandle) {
+  for await (const [name, h] of src.entries()) {
+    if (h.kind === "directory") await copyDir(h as FileSystemDirectoryHandle, await dst.getDirectoryHandle(name, { create: true }));
+    else {
+      const bytes = await (await (h as FileSystemFileHandle).getFile()).arrayBuffer();
+      const w = await (await dst.getFileHandle(name, { create: true })).createWritable();
+      await w.write(bytes);
+      await w.close();
+    }
+  }
+}
+
+/** Moves or renames a file or a whole folder (copy, then delete, because OPFS has no portable move). */
+export async function moveEntry(id: string, from: string, to: string) {
+  if (from === to) return;
+  if (to.startsWith(from + "/")) throw new Error("Cannot move a folder into itself");
+  if (await isDir(id, from)) {
+    const src = await walk(await projectDir(id), split(from), false);
+    const parts = split(to);
+    const dst = await walk(await projectDir(id), parts, true);
+    await copyDir(src, dst);
+  } else {
+    await writeFile(id, to, await readFile(id, from));
+  }
+  await removeEntry(id, from);
+}
+
+export async function pathExists(id: string, path: string) {
+  return (await exists(id, path)) || (await isDir(id, path));
+}

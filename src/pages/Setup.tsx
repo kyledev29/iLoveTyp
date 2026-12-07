@@ -12,7 +12,8 @@ const TOTAL = 3;
 export default function Setup() {
   const { t } = useI18n();
   const [step, setStep] = useState(1);
-  const [granted, setGranted] = useState<boolean | null>(null);
+  const [persisted, setPersisted] = useState<boolean | null>(null); // actual browser state, also when it was granted earlier
+  const [asked, setAsked] = useState(false);
 
   function finish() {
     updateSettings({ setupDone: true });
@@ -58,16 +59,16 @@ export default function Setup() {
             <div className="mb-3 flex items-center gap-2 text-accent"><HardDrive size={20} /></div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("setup.storage.title")}</h1>
             <p className="mt-3 text-muted">{t("setup.storage.body")}</p>
-            <div className="mt-5"><StorageStatus onResult={setGranted} /></div>
-            <p role={granted === false ? "alert" : "status"} className={`mt-3 text-sm ${granted === false ? "text-danger" : "text-accent"}`}>
-              {granted === true && t("setup.storage.granted")}
-              {granted === false && t("setup.storage.denied")}
+            <div className="mt-5"><StorageStatus onPersisted={setPersisted} onResult={() => setAsked(true)} /></div>
+            <p role={persisted === true || !asked ? "status" : "alert"} className={`mt-3 text-sm ${persisted === true || !asked ? "text-accent" : "text-danger"}`}>
+              {persisted === true && t("setup.storage.granted")}
+              {persisted !== true && asked && t("setup.storage.denied")}
             </p>
             <p className="mt-3 text-sm text-muted">{t("setup.storage.warning")}</p>
             <div className="mt-8 flex justify-between">
               <Button variant="ghost" onClick={() => setStep(1)}>{t("common.back")}</Button>
-              <Button variant={granted ? "primary" : "secondary"} onClick={() => setStep(3)}>
-                {granted ? t("common.continue") : t("setup.storage.continueAnyway")}
+              <Button variant={persisted ? "primary" : "secondary"} onClick={() => setStep(3)}>
+                {persisted ? t("common.continue") : t("setup.storage.continueAnyway")}
               </Button>
             </div>
           </section>

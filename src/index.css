@@ -7,9 +7,9 @@
   --line: #d9dfe3;
   --fg: #14191d;
   --muted: #5b6770;
-  --accent: #0e7c86;
-  --accent-fg: #ffffff;
   --danger: #bf3029;
+  --accent: #0e7c86; /* overridden at runtime by the accent setting */
+  --accent-fg: #ffffff;
 }
 .dark {
   --bg: #14171a;
@@ -18,8 +18,6 @@
   --line: #2b3238;
   --fg: #e8ecef;
   --muted: #8b979f;
-  --accent: #3bb6c2;
-  --accent-fg: #06272b;
   --danger: #ef6b64;
 }
 
@@ -42,8 +40,13 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-/* Preview: the SVG ships an invisible text layer for selection; keep it invisible. */
-.typst-preview > svg { background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); margin: 0 auto 16px; }
+/* Preview: pages sit on backdrops so they stay white and separated; the SVG itself is transparent. */
+.typst-preview .stage { position: relative; }
+.typst-preview .backdrops { position: absolute; inset: 0; pointer-events: none; }
+.typst-preview .page-backdrop { position: absolute; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.3); }
+.typst-preview .stage > svg { position: relative; }
 .typst-preview .tsel { color: transparent; white-space: nowrap; line-height: 1; text-align: justify; text-align-last: justify; user-select: text; }
 .typst-preview .tsel::selection { color: transparent; background: rgb(59 130 246 / 0.35); }
 .typst-preview foreignObject { overflow: visible; }
+/* Invert the preview pages in dark mode (optional setting). */
+.dark .typst-preview.invert .stage { filter: invert(0.92) hue-rotate(180deg); }

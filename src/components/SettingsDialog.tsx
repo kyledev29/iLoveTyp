@@ -1,11 +1,83 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Brush, Code2, Eye, HardDrive, Info, Keyboard, SlidersHorizontal } from "lucide-react";
 import { useI18n, locales } from "../i18n";
-import { updateSettings, useSettings, type Theme } from "../storage/settings";
+import { APP } from "../app-info";
+import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type Settings, type Theme } from "../storage/settings";
+import { listPackages, removePackage, type PkgRecord } from "../packages/store";
+import { listProjects } from "../storage/db";
+import { formatBytes } from "../storage/persistence";
 import { Dialog } from "./Dialog";
-import { Segmented } from "./ui";
+import { Button, Segmented } from "./ui";
 import { StorageStatus } from "./StorageStatus";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = APP.version;
+const ACCENTS = ["#0e7c86", "#2563eb", "#4f46e5", "#7c3aed", "#c026d3", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#16a34a"];
 
+export function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5 last:border-0">
+      <div className="min-w-0 max-w-md flex-1">
+        <div className="text-sm font-medium">{title}</div>
+        {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-accent" : "bg-line"}`}>
+      <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+const selectCls = "rounded-md border border-line bg-surface px-3 py-1.5 text-sm";
+
+function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <select aria-label={label} value={value} className={selectCls}
+      onChange={(e) => onChange((typeof value === "number" ? Number(e.target.value) : e.target.value) as T)}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
+
+function Range({ label, value, min, max, step = 1, unit, onChange }: { label: string; value: number; min: number; max: number; step?: number; unit: string; onChange: (v: number) => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-40 accent-[var(--accent)]" />
+      <span className="w-14 text-right text-sm tabular-nums text-muted">{value}{unit}</span>
+    </div>
+  );
+}
+
+export function AccentPicker() {
+  const { t } = useI18n();
+  const { accent } = useSettings();
+  return (
+    <div>
+      <div role="radiogroup" aria-label={t("settings.accent")} className="flex flex-wrap items-center gap-2">
+        {ACCENTS.map((c) => (
+          <button key={c} role="radio" aria-checked={accent.toLowerCase() === c} aria-label={c} title={c} onClick={() => updateSettings({ accent: c })}
+            style={{ background: c, color: readableOn(c) }}
+            className={`flex size-7 items-center justify-center rounded-full text-xs ${accent.toLowerCase() === c ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : ""}`}>
+            {accent.toLowerCase() === c ? "✓" : ""}
+          </button>
+        ))}
+        <label className="ml-1 flex cursor-pointer items-center gap-2 text-xs text-muted">
+          <input type="color" value={accent} onChange={(e) => updateSettings({ accent: e.target.value })} aria-label={t("settings.accentCustom")} className="size-7 cursor-pointer rounded border border-line bg-transparent p-0" />
+          {t("settings.accentCustom")}
+        </label>
+        {accent.toLowerCase() !== DEFAULT_ACCENT && <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => updateSettings({ accent: DEFAULT_ACCENT })}>{t("settings.accentReset")}</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** Theme, accent colour and language: shared by the setup wizard and Settings. */
 export function ThemeLanguage() {
   const { t, locale, setLocale } = useI18n();
   const { theme } = useSettings();
@@ -13,49 +85,156 @@ export function ThemeLanguage() {
     <div className="space-y-5">
       <div>
         <div className="mb-2 text-sm font-medium">{t("settings.theme")}</div>
-        <Segmented<Theme>
-          label={t("settings.theme")}
-          value={theme}
-          onChange={(v) => updateSettings({ theme: v })}
-          options={(["light", "dark", "system"] as const).map((v) => ({ value: v, label: t(`settings.themes.${v}`) }))}
-        />
+        <Segmented<Theme> label={t("settings.theme")} value={theme} onChange={(v) => updateSettings({ theme: v })}
+          options={(["light", "dark", "system"] as const).map((v) => ({ value: v, label: t(`settings.themes.${v}`) }))} />
+      </div>
+      <div>
+        <div className="mb-2 text-sm font-medium">{t("settings.accent")}</div>
+        <AccentPicker />
       </div>
       <div>
         <label htmlFor="lang" className="mb-2 block text-sm font-medium">{t("settings.language")}</label>
-        <select
-          id="lang"
-          value={locale}
-          onChange={(e) => setLocale(e.target.value)}
-          className="rounded-md border border-line bg-surface px-3 py-2 text-sm"
-        >
-          {Object.entries(locales).map(([code, l]) => (
-            <option key={code} value={code}>{l.label}</option>
-          ))}
+        <select id="lang" value={locale} onChange={(e) => setLocale(e.target.value)} className={selectCls}>
+          {Object.entries(locales).map(([code, l]) => <option key={code} value={code}>{l.label}</option>)}
         </select>
       </div>
     </div>
   );
 }
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+type Section = "general" | "appearance" | "editor" | "preview" | "storage" | "shortcuts" | "about";
+const SECTIONS: { id: Section; icon: ReactNode }[] = [
+  { id: "general", icon: <SlidersHorizontal size={16} /> },
+  { id: "appearance", icon: <Brush size={16} /> },
+  { id: "editor", icon: <Code2 size={16} /> },
+  { id: "preview", icon: <Eye size={16} /> },
+  { id: "storage", icon: <HardDrive size={16} /> },
+  { id: "shortcuts", icon: <Keyboard size={16} /> },
+  { id: "about", icon: <Info size={16} /> },
+];
+
+function StorageUsage() {
   const { t } = useI18n();
+  const [pkgs, setPkgs] = useState<PkgRecord[]>([]);
+  const [projects, setProjects] = useState(0);
+  const refresh = () => { void listPackages().then(setPkgs, () => setPkgs([])); void listProjects().then((p) => setProjects(p.length), () => setProjects(0)); };
+  useEffect(refresh, []);
+  const size = pkgs.reduce((n, p) => n + p.size, 0);
   return (
-    <Dialog title={t("settings.title")} onClose={onClose} wide>
-      <div className="space-y-7">
-        <section>
-          <h3 className="mb-3 text-sm font-semibold">{t("settings.appearance")}</h3>
-          <ThemeLanguage />
-        </section>
-        <section>
-          <h3 className="mb-3 text-sm font-semibold">{t("settings.storage")}</h3>
-          <StorageStatus />
-        </section>
-        <section>
-          <h3 className="mb-2 text-sm font-semibold">{t("settings.about")}</h3>
-          <p className="text-sm text-muted">{t("settings.aboutBody")}</p>
-          <p className="mt-1 text-xs text-muted">{t("settings.version", { version: APP_VERSION })}</p>
-        </section>
+    <>
+      <Row title={t("settings.storageProjects")} hint={t("settings.storageProjectsHint")}><span className="text-sm tabular-nums">{projects}</span></Row>
+      <Row title={t("settings.storagePackages")} hint={t("settings.storagePackagesHint", { size: formatBytes(size) })}>
+        <Button disabled={!pkgs.length} onClick={async () => { for (const p of pkgs) await removePackage(p.spec); refresh(); }}>
+          {t("settings.clearPackages", { count: pkgs.length })}
+        </Button>
+      </Row>
+      <Row title={t("settings.backup")} hint={t("settings.backupHint")}><Button disabled>{t("common.soon")}</Button></Row>
+    </>
+  );
+}
+
+export function SettingsDialog({ onClose, initial = "general" }: { onClose: () => void; initial?: Section }) {
+  const { t } = useI18n();
+  const s = useSettings();
+  const [section, setSection] = useState<Section>(initial);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
+
+  const shortcuts: [string, string][] = [
+    ["Ctrl + S", t("settings.sc.save")], ["Shift + Ctrl + S", t("settings.sc.exportPdf")], ["Ctrl + F", t("settings.sc.find")],
+    ["Ctrl + G", t("settings.sc.goto")], ["Ctrl + Z", t("editor.edit.undo")], ["Shift + Ctrl + Z", t("editor.edit.redo")],
+    ["Ctrl + /", t("settings.sc.comment")], ["Tab", t("settings.sc.indent")], ["F2", t("settings.sc.rename")], ["Delete", t("settings.sc.delete")],
+    ["← → ↑ ↓ Space", t("settings.sc.present")], ["Esc", t("settings.sc.exit")],
+  ];
+
+  const body: Record<Section, ReactNode> = {
+    general: <>
+      <Row title={t("settings.language")} hint={t("settings.languageHint")}><ThemeLanguageSelect /></Row>
+      <Row title={t("settings.autosave")} hint={t("settings.autosaveHint")}>
+        <Select label={t("settings.autosave")} value={s.autosaveDelay} onChange={(v) => set("autosaveDelay", v)}
+          options={[300, 600, 1000, 2000, 5000].map((v) => ({ value: v, label: `${v} ms` }))} />
+      </Row>
+      <Row title={t("settings.rerunSetup")} hint={t("settings.rerunSetupHint")}><Button onClick={() => { updateSettings({ setupDone: false }); location.hash = "#/"; onClose(); }}>{t("settings.rerunSetup")}</Button></Row>
+      <Row title={t("settings.reset")} hint={t("settings.resetHint")}>
+        {confirmReset
+          ? <div className="flex gap-2"><Button variant="ghost" onClick={() => setConfirmReset(false)}>{t("common.cancel")}</Button><Button variant="danger" onClick={() => { resetSettings(); setConfirmReset(false); }}>{t("settings.resetConfirm")}</Button></div>
+          : <Button onClick={() => setConfirmReset(true)}>{t("settings.reset")}</Button>}
+      </Row>
+    </>,
+    appearance: <>
+      <Row title={t("settings.theme")}><Segmented<Theme> label={t("settings.theme")} value={s.theme} onChange={(v) => set("theme", v)} options={(["light", "dark", "system"] as const).map((v) => ({ value: v, label: t(`settings.themes.${v}`) }))} /></Row>
+      <Row title={t("settings.accent")} hint={t("settings.accentHint")}><AccentPicker /></Row>
+    </>,
+    editor: <>
+      <Row title={t("settings.fontSize")}><Range label={t("settings.fontSize")} value={s.fontSize} min={11} max={24} unit=" px" onChange={(v) => set("fontSize", v)} /></Row>
+      <Row title={t("settings.tabSize")}><Segmented<string> label={t("settings.tabSize")} value={String(s.tabSize)} onChange={(v) => set("tabSize", Number(v))} options={["2", "4", "8"].map((v) => ({ value: v, label: v }))} /></Row>
+      <Row title={t("settings.wrap")} hint={t("settings.wrapHint")}><Toggle label={t("settings.wrap")} checked={s.wrap} onChange={(v) => set("wrap", v)} /></Row>
+      <Row title={t("settings.lineNumbers")}><Toggle label={t("settings.lineNumbers")} checked={s.lineNumbers} onChange={(v) => set("lineNumbers", v)} /></Row>
+      <Row title={t("settings.highlightLine")}><Toggle label={t("settings.highlightLine")} checked={s.highlightLine} onChange={(v) => set("highlightLine", v)} /></Row>
+      <Row title={t("settings.autoClose")} hint={t("settings.autoCloseHint")}><Toggle label={t("settings.autoClose")} checked={s.autoClose} onChange={(v) => set("autoClose", v)} /></Row>
+      <Row title={t("settings.autocomplete")}><Toggle label={t("settings.autocomplete")} checked={s.autocomplete} onChange={(v) => set("autocomplete", v)} /></Row>
+      <Row title={t("settings.showToolbar")}><Toggle label={t("settings.showToolbar")} checked={s.showToolbar} onChange={(v) => set("showToolbar", v)} /></Row>
+    </>,
+    preview: <>
+      <Row title={t("settings.compileMode")} hint={t("settings.compileModeHint")}>
+        <Segmented<CompileMode> label={t("settings.compileMode")} value={s.compileMode} onChange={(v) => set("compileMode", v)}
+          options={[{ value: "typing", label: t("settings.compileTyping") }, { value: "save", label: t("settings.compileSave") }]} />
+      </Row>
+      <Row title={t("settings.compileDelay")} hint={t("settings.compileDelayHint")}>
+        <Range label={t("settings.compileDelay")} value={s.compileDelay} min={50} max={1000} step={50} unit=" ms" onChange={(v) => set("compileDelay", v)} />
+      </Row>
+      <Row title={t("settings.defaultZoom")} hint={t("settings.defaultZoomHint")}>
+        <Select label={t("settings.defaultZoom")} value={s.defaultZoom} onChange={(v) => set("defaultZoom", v)}
+          options={[0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: `${v * 100}%` }))} />
+      </Row>
+      <Row title={t("settings.invert")} hint={t("settings.invertHint")}><Toggle label={t("settings.invert")} checked={s.invertPreview} onChange={(v) => set("invertPreview", v)} /></Row>
+    </>,
+    storage: <>
+      <div className="py-3.5"><StorageStatus /></div>
+      <StorageUsage />
+    </>,
+    shortcuts: <dl className="py-2">{shortcuts.map(([k, d]) => (
+      <div key={k} className="flex items-center justify-between border-b border-line py-2.5 text-sm last:border-0"><dt className="text-muted">{d}</dt><dd><kbd className="rounded border border-line bg-sunken px-2 py-0.5 font-mono text-xs">{k}</kbd></dd></div>
+    ))}</dl>,
+    about: <div className="space-y-4 py-3.5 text-sm">
+      <p>{t("settings.aboutBody")}</p>
+      <p className="rounded-md border border-line bg-sunken p-3 text-muted">{t("setup.welcome.notice")}</p>
+      <dl>
+        <Row title={t("settings.version", { version: APP.version })}><span /></Row>
+        <Row title={t("settings.source")}><a className="text-accent underline" href={APP.repo} target="_blank" rel="noreferrer">github.com/kyledev29/iLoveTyp</a></Row>
+        <Row title={t("settings.reportIssue")}><a className="text-accent underline" href={APP.issues} target="_blank" rel="noreferrer">{t("settings.openIssues")}</a></Row>
+        <Row title={t("settings.contact")}><a className="text-accent underline" href={`mailto:${APP.email}`}>{APP.email}</a></Row>
+        <Row title={t("settings.licence")} hint={t("settings.licenceHint")}><a className="text-accent underline" href={APP.license} target="_blank" rel="noreferrer">MIT</a></Row>
+      </dl>
+      <p className="text-xs text-muted">{t("settings.thirdParty")}</p>
+    </div>,
+  };
+
+  return (
+    <Dialog title={t("settings.title")} onClose={onClose} size="xl">
+      <div className="flex h-full min-h-0 flex-col sm:flex-row">
+        <nav aria-label={t("settings.title")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 sm:w-52 sm:flex-col sm:border-b-0 sm:border-r">
+          {SECTIONS.map((x) => (
+            <button key={x.id} aria-current={section === x.id ? "page" : undefined} onClick={() => setSection(x.id)}
+              className={`flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm ${section === x.id ? "bg-sunken font-medium text-accent" : "text-muted hover:bg-sunken hover:text-fg"}`}>
+              {x.icon}{t(`settings.sections.${x.id}`)}
+            </button>
+          ))}
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-3">
+          <h3 className="mb-1 mt-2 text-lg font-semibold">{t(`settings.sections.${section}`)}</h3>
+          {body[section]}
+        </div>
       </div>
     </Dialog>
+  );
+}
+
+function ThemeLanguageSelect() {
+  const { locale, setLocale, t } = useI18n();
+  return (
+    <select aria-label={t("settings.language")} value={locale} onChange={(e) => setLocale(e.target.value)} className={selectCls}>
+      {Object.entries(locales).map(([code, l]) => <option key={code} value={code}>{l.label}</option>)}
+    </select>
   );
 }

@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Search, Settings } from "lucide-react";
 import { useI18n } from "../i18n";
-import { updateSettings, useSettings, type SortBy } from "../storage/settings";
+import { updateSettings, useSettings, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
 import { navigate } from "../router";
 import { Badge, Button, Logo } from "../components/ui";
+import { TopBar } from "../components/TopBar";
+import type { Menu } from "../components/MenuBar";
+import { APP } from "../app-info";
 import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { FolderCard, ProjectCard } from "../components/ProjectCard";
@@ -19,7 +22,7 @@ type Modal =
 
 export default function Dashboard() {
   const { t } = useI18n();
-  const { view, sortBy, sortDir } = useSettings();
+  const { view, sortBy, sortDir, theme } = useSettings();
   const { projects, folders, loading, error, refresh } = useLibrary();
   const [query, setQuery] = useState("");
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -69,12 +72,44 @@ export default function Dashboard() {
   const isEmpty = !loading && !error && projects.length === 0 && folders.length === 0;
   const noResults = !loading && !isEmpty && visibleProjects.length === 0 && visibleFolders.length === 0;
 
+  const sortLabel = (by: SortBy) => sortOptions.find((o) => o.by === by)!.label;
+  const menus: Menu[] = [
+    { label: t("app.name"), items: [
+      { label: t("dashboard.menu.openSettings"), onClick: () => openModal({ kind: "settings" }) },
+      { label: t("settings.sections.about"), onClick: () => openModal({ kind: "settings" }) },
+    ] },
+    { label: t("dashboard.menu.project"), items: [
+      { label: t("dashboard.menu.newProject"), onClick: () => openModal({ kind: "new-project" }, t("project.defaultName")) },
+      { label: t("dashboard.menu.newFolder"), onClick: () => openModal({ kind: "new-folder" }, t("project.defaultFolderName")) },
+      "sep",
+      { label: t("dashboard.menu.import"), disabled: true, onClick: () => undefined },
+    ] },
+    { label: t("editor.menu.view"), items: [
+      { label: t("dashboard.gridView"), checked: view === "grid", onClick: () => updateSettings({ view: "grid" }) },
+      { label: t("dashboard.listView"), checked: view === "list", onClick: () => updateSettings({ view: "list" }) },
+      "sep",
+      ...sortOptions.map((o) => ({ label: o.label, checked: sortBy === o.by, onClick: () => updateSettings({ sortBy: o.by }) })),
+      "sep",
+      { label: sortBy === "name" ? t("dashboard.sort.az") : t("dashboard.sort.oldest"), checked: sortDir === "asc", onClick: () => updateSettings({ sortDir: "asc" }) },
+      { label: sortBy === "name" ? t("dashboard.sort.za") : t("dashboard.sort.newest"), checked: sortDir === "desc", onClick: () => updateSettings({ sortDir: "desc" }) },
+      "sep",
+      ...(["light", "dark", "system"] as Theme[]).map((v) => ({ label: `${t("settings.theme")}: ${t(`settings.themes.${v}`)}`, checked: theme === v, onClick: () => updateSettings({ theme: v }) })),
+    ] },
+    { label: t("editor.menu.help"), items: [
+      { label: t("editor.help.docs"), onClick: () => window.open(APP.typstDocs, "_blank", "noopener") },
+      { label: t("settings.reportIssue"), onClick: () => window.open(APP.issues, "_blank", "noopener") },
+      { label: t("settings.source"), onClick: () => window.open(APP.repo, "_blank", "noopener") },
+    ] },
+  ];
+  void sortLabel;
+
   const railBtn = "flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg";
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col">
+      <TopBar menus={menus} leading={<span className="px-1"><Logo size={22} /></span>} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
+      <div className="flex min-h-0 flex-1">
       <nav className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3" aria-label="Main">
-        <div className="mb-2"><Logo size={34} /></div>
         <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
           <FilePlus2 size={20} />
         </button>
@@ -82,7 +117,7 @@ export default function Dashboard() {
           <button className={railBtn} aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal({ kind: "settings" })}>
             <Settings size={20} />
           </button>
-          <a className={railBtn} aria-label={t("nav.help")} title={t("nav.help")} href="https://typst.app/docs" target="_blank" rel="noreferrer">
+          <a className={railBtn} aria-label={t("nav.help")} title={t("nav.help")} href={APP.typstDocs} target="_blank" rel="noreferrer">
             <HelpCircle size={20} />
           </a>
         </div>
@@ -102,7 +137,6 @@ export default function Dashboard() {
                 className="w-full rounded-md border border-line bg-surface py-2.5 pl-9 pr-3 text-sm placeholder:text-muted"
               />
             </div>
-            <Badge>{t("app.unofficial")}</Badge>
           </header>
 
           <div className="mt-5 flex flex-wrap gap-3">
@@ -213,6 +247,7 @@ export default function Dashboard() {
         </div>
       </main>
 
+      </div>
       {modal?.kind === "settings" && <SettingsDialog onClose={close} />}
 
       {modal && modal.kind !== "settings" && (

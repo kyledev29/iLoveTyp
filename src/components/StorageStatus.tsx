@@ -3,13 +3,18 @@ import { useI18n } from "../i18n";
 import { formatBytes, readStorageInfo, requestPersistence, type StorageInfo } from "../storage/persistence";
 import { Button } from "./ui";
 
-export function StorageStatus({ onResult }: { onResult?: (granted: boolean) => void }) {
+export function StorageStatus({ onResult, onPersisted }: { onResult?: (granted: boolean) => void; onPersisted?: (persisted: boolean | null) => void }) {
   const { t } = useI18n();
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => setInfo(await readStorageInfo()), []);
+  const refresh = useCallback(async () => {
+    const i = await readStorageInfo();
+    setInfo(i);
+    onPersisted?.(i.persisted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function request() {

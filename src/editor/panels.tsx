@@ -1,8 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, CaseSensitive, Eye, EyeOff, FilePlus2, FileText, Folder, Image as ImageIcon, Pencil, Regex, Trash2, Upload, WholeWord, XCircle } from "lucide-react";
+import { AlertTriangle, CaseSensitive, Regex, WholeWord, XCircle } from "lucide-react";
 import { useI18n } from "../i18n";
-import type { FileEntry } from "../project/fs";
-import { isImageFile } from "../project/fs";
 import type { Diagnostic, MissingPackageInfo } from "../compiler/protocol";
 
 export function PanelShell({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
@@ -19,82 +17,6 @@ export function PanelShell({ title, actions, children }: { title: string; action
 export const IconBtn = ({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) => (
   <button title={label} aria-label={label} onClick={onClick} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg">{children}</button>
 );
-
-/* ------------------------------- Files ------------------------------- */
-interface Node { name: string; path: string; children?: Node[] }
-function buildTree(files: FileEntry[]): Node[] {
-  const root: Node = { name: "", path: "", children: [] };
-  for (const f of files) {
-    let cur = root;
-    const parts = f.path.split("/");
-    parts.forEach((part, i) => {
-      const path = parts.slice(0, i + 1).join("/");
-      if (i === parts.length - 1) cur.children!.push({ name: part, path });
-      else {
-        let d = cur.children!.find((c) => c.children && c.name === part);
-        if (!d) cur.children!.push((d = { name: part, path, children: [] }));
-        cur = d;
-      }
-    });
-  }
-  const sort = (n: Node) => { n.children?.sort((a, b) => Number(!!b.children) - Number(!!a.children) || a.name.localeCompare(b.name)); n.children?.forEach(sort); };
-  sort(root);
-  return root.children!;
-}
-
-export function FilesPanel(p: {
-  files: FileEntry[]; active: string; main: string;
-  onOpen: (path: string) => void; onSetMain: (path: string) => void;
-  onNew: () => void; onUpload: () => void; onRename: (path: string) => void; onDelete: (path: string) => void;
-}) {
-  const { t } = useI18n();
-  const [closed, setClosed] = useState<Set<string>>(new Set());
-  const tree = useMemo(() => buildTree(p.files), [p.files]);
-
-  const row = (n: Node, depth: number): ReactNode => {
-    const pad = { paddingLeft: 8 + depth * 14 };
-    if (n.children) {
-      const isClosed = closed.has(n.path);
-      return (
-        <div key={n.path}>
-          <button style={pad} className="flex w-full items-center gap-1.5 py-1.5 pr-2 text-left text-sm hover:bg-sunken"
-            onClick={() => setClosed((s) => { const x = new Set(s); isClosed ? x.delete(n.path) : x.add(n.path); return x; })}>
-            {isClosed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<Folder size={15} className="text-accent" />{n.name}
-          </button>
-          {!isClosed && n.children.map((c) => row(c, depth + 1))}
-        </div>
-      );
-    }
-    const isTyp = n.path.endsWith(".typ");
-    const Icon = isImageFile(n.path) ? ImageIcon : FileText;
-    return (
-      <div key={n.path} style={pad} className={`group flex items-center gap-1.5 pr-1 ${p.active === n.path ? "bg-sunken font-medium" : "hover:bg-sunken"}`}>
-        <button className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-sm" onClick={() => p.onOpen(n.path)}>
-          <Icon size={15} className="shrink-0 text-muted" /><span className="truncate">{n.name}</span>
-        </button>
-        <span className="flex opacity-0 focus-within:opacity-100 group-hover:opacity-100">
-          <IconBtn label={t("common.rename")} onClick={() => p.onRename(n.path)}><Pencil size={13} /></IconBtn>
-          <IconBtn label={t("common.delete")} onClick={() => p.onDelete(n.path)}><Trash2 size={13} /></IconBtn>
-        </span>
-        {isTyp && (
-          <button title={t("editor.files.setMain")} aria-label={t("editor.files.setMain")} aria-pressed={p.main === n.path}
-            onClick={() => p.onSetMain(n.path)} className={`rounded p-1.5 ${p.main === n.path ? "text-accent" : "text-muted opacity-0 hover:text-fg group-hover:opacity-100"}`}>
-            {p.main === n.path ? <Eye size={14} /> : <EyeOff size={14} />}
-          </button>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <PanelShell title={t("editor.panels.files")} actions={<>
-      <IconBtn label={t("editor.file.newFile")} onClick={p.onNew}><FilePlus2 size={16} /></IconBtn>
-      <IconBtn label={t("editor.file.upload")} onClick={p.onUpload}><Upload size={16} /></IconBtn>
-    </>}>
-      <div className="py-1">{tree.map((n) => row(n, 0))}</div>
-    </PanelShell>
-  );
-}
 
 /* ------------------------------- Search ------------------------------- */
 export interface Hit { path: string; line: number; col: number; text: string }
@@ -167,29 +89,6 @@ export function SearchPanel(p: {
             </button>
           ))}
         </div>
-      ))}
-    </PanelShell>
-  );
-}
-
-/* ------------------------------- Outline ------------------------------- */
-export function OutlinePanel({ text, onJump }: { text: string; onJump: (line: number) => void }) {
-  const { t } = useI18n();
-  const items = useMemo(() => {
-    const out: { level: number; title: string; line: number }[] = [];
-    let fence = false;
-    text.split("\n").forEach((l, i) => {
-      if (l.trimStart().startsWith("```")) fence = !fence;
-      const m = !fence && /^(={1,6})\s+(.+?)\s*$/.exec(l);
-      if (m) out.push({ level: m[1].length, title: m[2], line: i + 1 });
-    });
-    return out;
-  }, [text]);
-  return (
-    <PanelShell title={t("editor.panels.outline")}>
-      {items.length === 0 && <p className="p-3 text-sm text-muted">{t("editor.outline.empty")}</p>}
-      {items.map((h, i) => (
-        <button key={i} onClick={() => onJump(h.line)} style={{ paddingLeft: 12 + (h.level - 1) * 14 }} className="block w-full truncate py-1.5 pr-3 text-left text-sm hover:bg-sunken">{h.title}</button>
       ))}
     </PanelShell>
   );

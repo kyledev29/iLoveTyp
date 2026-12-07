@@ -2,13 +2,17 @@ import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
 import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import type { Diagnostic } from "../compiler/protocol";
 
-export interface CodeEditorHandle { view: () => EditorView | null }
+export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
+export interface EditorOptions {
+  fontSize: number; tabSize: number; wrap: boolean; lineNumbers: boolean;
+  highlightLine: boolean; autoClose: boolean; autocomplete: boolean;
+}
 
 const theme = EditorView.theme({
   "&": { height: "100%", backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "13.5px" },
@@ -58,31 +62,42 @@ interface Props {
   docKey: string;
   initial: string;
   dark: boolean;
-  wrap: boolean;
+  opts: EditorOptions;
   diagnostics: Diagnostic[];
   onChange: (text: string) => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, initial, dark, wrap, diagnostics, onChange }, ref,
+  { docKey, initial, dark, opts, diagnostics, onChange }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef({ onChange, diagnostics, initial });
   latest.current = { onChange, diagnostics, initial };
   const shownKey = useRef<string | null>(null);
+  const optsKey = JSON.stringify(opts);
 
-  useImperativeHandle(ref, () => ({ view: () => view.current }), []);
+  useImperativeHandle(ref, () => ({
+    view: () => view.current,
+    cursorLine: () => { const v = view.current; return v ? v.state.doc.lineAt(v.state.selection.main.head).number : 1; },
+  }), []);
 
   const extensions = (): Extension[] => [
-    lineNumbers(), foldGutter(), diagnosticField, highlightActiveLine(), highlightActiveLineGutter(),
-    history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
-    autocompletion(), highlightSelectionMatches(), search({ top: true }),
+    opts.lineNumbers ? [lineNumbers(), foldGutter()] : [],
+    diagnosticField,
+    opts.highlightLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
+    history(), drawSelection(), indentOnInput(), bracketMatching(),
+    opts.autoClose ? closeBrackets() : [],
+    opts.autocomplete ? autocompletion() : [],
+    highlightSelectionMatches(), search({ top: true }),
     typst_lezer(),
+    EditorState.tabSize.of(opts.tabSize),
+    indentUnit.of(" ".repeat(opts.tabSize)),
     EditorView.darkTheme.of(dark),
-    wrap ? EditorView.lineWrapping : [],
+    opts.wrap ? EditorView.lineWrapping : [],
     theme,
-    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
+    EditorView.theme({ "&": { fontSize: `${opts.fontSize}px` } }),
+    keymap.of([...(opts.autoClose ? closeBracketsKeymap : []), ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...(opts.autocomplete ? completionKeymap : []), indentWithTab]),
     EditorView.updateListener.of((u) => { if (u.docChanged) latest.current.onChange(u.state.doc.toString()); }),
   ];
 
@@ -98,7 +113,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     else view.current.setState(state);
     view.current.dispatch({ effects: setDiagnostics.of(toDecorations(view.current.state, latest.current.diagnostics)) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docKey, dark, wrap]);
+  }, [docKey, dark, optsKey]);
 
   useEffect(() => {
     const v = view.current;

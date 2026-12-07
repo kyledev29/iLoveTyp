@@ -24,6 +24,19 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
     src/storage/    settings, project/folder metadata
     src/i18n/       typed translations (en.ts)
 
+## Features
+
+- Dashboard and editor share one menu bar; menus change with the page. The setup wizard has none.
+- Live preview with page gaps, zoom, presentation mode (current page or from the start), PDF/SVG/PNG export.
+- File manager: folders, inline create/rename (F2), drag and drop, context menu, tabs, upload by drop.
+- The preview follows the file you are editing; pin a `.typ` file (right-click) to fix the entry file.
+- Collapsible outline, project-wide search and replace, diagnostics panel.
+- Settings: general, appearance (theme, accent colour), editor, preview, storage, shortcuts, about.
+
+## Links
+
+Source: https://github.com/kyledev29/iLoveTyp  ·  Contact: nguyenhuuhoa@proton.me  ·  Licence: MIT (see LICENSE)
+
 ## Notes
 
 - Packages: before each compile the worker scans `#import "@preview/..."` (recursively), loads tarballs from
