@@ -26,6 +26,28 @@ export function Logo({ size = 28 }: { size?: number }) {
   );
 }
 
+
+
+export function BrandNavigation({ mode, onClick, label }: { mode: "logo" | "back"; onClick?: () => void; label?: string }) {
+  if (mode === "logo") {
+    return <Logo size={22} />;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded hover:bg-sunken"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-muted">
+        <path d="m14.5 5-7 7 7 7" />
+      </svg>
+    </button>
+  );
+}
+
 export function Badge({ children }: { children: ReactNode }) {
   return (
     <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">{children}</span>

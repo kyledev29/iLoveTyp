@@ -7,26 +7,34 @@ export function StorageStatus({ onResult, onPersisted }: { onResult?: (granted: 
   const { t } = useI18n();
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<"granted" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     const i = await readStorageInfo();
     setInfo(i);
     onPersisted?.(i.persisted);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onPersisted]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function request() {
+    if (busy) return;
     setBusy(true);
     setFailed(false);
+    setResult(null);
     try {
-      onResult?.(await requestPersistence());
+      const granted = await requestPersistence();
+      await refresh();
+      const actual = await readStorageInfo();
+      const success = granted || actual.persisted === true;
+      setResult(success ? "granted" : "denied");
+      onResult?.(success);
     } catch {
       setFailed(true);
+      setResult(null);
       onResult?.(false);
-    } finally {
       await refresh();
+    } finally {
       setBusy(false);
     }
   }
@@ -59,9 +67,11 @@ export function StorageStatus({ onResult, onPersisted }: { onResult?: (granted: 
         )}
       </dl>
       {failed && <p role="alert" className="mt-3 text-sm text-danger">{t("storageStatus.requestFailed")}</p>}
+      {result === "denied" && <p role="status" className="mt-3 text-sm text-muted">{t("storageStatus.requestDenied")}</p>}
+      {result === "granted" && <p role="status" className="mt-3 text-sm text-accent">{t("setup.storage.granted")}</p>}
       {info?.persisted !== true && (
-        <Button variant="primary" className="mt-4" onClick={request} disabled={busy}>
-          {t("setup.storage.allow")}
+        <Button type="button" variant="primary" className="mt-4" onClick={request} disabled={busy}>
+          {busy ? t("storageStatus.requesting") : t("setup.storage.allow")}
         </Button>
       )}
     </div>
