@@ -88,7 +88,7 @@ async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void, c
   }
 }
 
-async function run(forceRefresh = false) {
+async function run() {
   set({ phase: "checking", error: null });
   let manifest: Manifest;
   try {
@@ -98,43 +98,29 @@ async function run(forceRefresh = false) {
     return;
   }
   const name = PREFIX + manifest.version;
-  // Forced updates are downloaded into a temporary cache first. The currently
-  // working offline copy remains intact unless every resource downloads cleanly.
-  const stagingToken = forceRefresh ? `${manifest.version}-${Date.now()}` : "";
-  const stagingName = forceRefresh ? `${PREFIX}staging-${stagingToken}` : name;
-  const stagingKey = (rel: string) => {
-    const key = new URL(abs(rel));
-    if (forceRefresh) key.searchParams.set("__ilovetyp_staging", stagingToken);
-    return key.href;
-  };
-  const cache = await caches.open(stagingName);
-  const old = forceRefresh ? [] : await previousCaches(name);
+  const cache = await caches.open(name);
+  const old = await previousCaches(name);
 
   let loaded = 0;
   const todo: Entry[] = [];
-  if (forceRefresh) {
-    // Do not reuse current or previous cache entries: Update means fetch from server.
-    todo.push(...manifest.files);
-  } else {
-    for (const f of manifest.files) {
-      const key = abs(f.url);
-      const current = await cache.match(key);
-      if (current) {
-        try { loaded += await verifyResponse(current, f.hash); continue; }
-        catch { await cache.delete(key); } // discard a truncated/stale entry instead of declaring offline ready
-      }
-      // Unchanged files (the engine wasm parts, fonts) are copied only after integrity validation.
-      const prev = old.find((o) => o.manifest.files.some((p) => p.url === f.url && p.hash === f.hash));
-      const hit = prev && (await prev.cache.match(key));
-      if (hit) {
-        try {
-          loaded += await verifyResponse(hit, f.hash);
-          await cache.put(key, hit);
-          continue;
-        } catch { /* refetch a damaged entry */ }
-      }
-      todo.push(f);
+  for (const f of manifest.files) {
+    const key = abs(f.url);
+    const current = await cache.match(key);
+    if (current) {
+      try { loaded += await verifyResponse(current, f.hash); continue; }
+      catch { await cache.delete(key); } // discard a truncated/stale entry instead of declaring offline ready
     }
+    // Unchanged files (the engine wasm parts, fonts) are copied only after integrity validation.
+    const prev = old.find((o) => o.manifest.files.some((p) => p.url === f.url && p.hash === f.hash));
+    const hit = prev && (await prev.cache.match(key));
+    if (hit) {
+      try {
+        loaded += await verifyResponse(hit, f.hash);
+        await cache.put(key, hit);
+        continue;
+      } catch { /* refetch a damaged entry */ }
+    }
+    todo.push(f);
   }
   set({ phase: todo.length ? "downloading" : "checking", loaded, total: manifest.total, version: manifest.version, error: null });
 
@@ -143,35 +129,69 @@ async function run(forceRefresh = false) {
   const onBytes = (n: number) => { loaded += n; set({ loaded }); };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     for (let f = queue.shift(); f && !failure; f = queue.shift()) {
-      try { await fetchInto(cache, f, onBytes, forceRefresh ? stagingKey(f.url) : abs(f.url)); } catch (e) { failure = e; }
+      try { await fetchInto(cache, f, onBytes, abs(f.url)); } catch (e) { failure = e; }
     }
   }));
 
   if (failure) {
-    if (forceRefresh) await caches.delete(stagingName);
     set({ phase: "error", error: navigator.onLine ? "network" : "offline" });
     return;
   }
 
-  // Commit a forced update only after every resource was downloaded and verified.
-  const target = forceRefresh ? await caches.open(name) : cache;
-  if (forceRefresh) {
-    for (const f of manifest.files) {
-      const response = await cache.match(stagingKey(f.url));
-      if (!response) {
-        await caches.delete(stagingName);
-        set({ phase: "error", error: "network" });
-        return;
-      }
-      await target.put(abs(f.url), response);
-    }
-    await caches.delete(stagingName);
-  }
-
   // The manifest goes in last: its presence marks this version as complete.
-  await target.put(abs("precache-manifest.json"), new Response(JSON.stringify(manifest), { headers: { "content-type": "application/json" } }));
-  for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== name) await caches.delete(key);
+  await cache.put(abs("precache-manifest.json"), new Response(JSON.stringify(manifest), { headers: { "content-type": "application/json" } }));
+  await deleteStaleCaches(name);
   set({ phase: "ready", loaded: manifest.total, total: manifest.total, version: manifest.version });
+}
+
+/** Asks the controlling service worker which version it serves. Returns null when there is
+    no controller, or when it does not answer (a build older than this protocol). */
+function workerVersion(timeoutMs = 1000): Promise<string | null> {
+  const worker = navigator.serviceWorker.controller;
+  if (!worker) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === "ilovetyp:version") { cleanup(); resolve(String(e.data.version)); }
+    };
+    const cleanup = () => { clearTimeout(timer); navigator.serviceWorker.removeEventListener("message", onMessage); };
+    const timer = setTimeout(() => { cleanup(); resolve(null); }, timeoutMs);
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    worker.postMessage("ilovetyp:version");
+  });
+}
+
+/** Deletes caches of other versions — but only when nothing still needs them. Deleting them
+    while an older service worker still controls a page breaks that page's later offline
+    requests (lazy chunks, engine wasm): the exact partial crash seen after deployments. */
+async function deleteStaleCaches(current: string) {
+  const worker = navigator.serviceWorker.controller;
+  // No controller means no worker serves anything from those caches. A controller that
+  // already serves this version no longer needs them either. Keep them in every other
+  // case, including an older worker that cannot answer (a build before this protocol):
+  // it may still be serving this page until it reloads.
+  if (worker && (await workerVersion()) !== current) return;
+  for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== current) await caches.delete(key);
+}
+
+/** Removes every iLoveTyp service worker registration and cache from this device — the
+    repair step the Setup page runs before an update. User data (IndexedDB, OPFS, settings)
+    is never touched. Returns whether anything was actually removed. */
+export async function purgeAppCaches(): Promise<boolean> {
+  let removed = false;
+  try {
+    const base = new URL(import.meta.env.BASE_URL, location.href).pathname;
+    for (const reg of await navigator.serviceWorker.getRegistrations()) {
+      // Only touch registrations inside this app's scope; other apps on the same origin keep theirs.
+      if (!new URL(reg.scope).pathname.startsWith(base)) continue;
+      if (await reg.unregister()) removed = true;
+    }
+  } catch { /* service workers unavailable: nothing to remove */ }
+  try {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(PREFIX) && (await caches.delete(key))) removed = true;
+    }
+  } catch { /* cache storage unavailable */ }
+  return removed;
 }
 
 let running: Promise<void> | null = null;
@@ -179,16 +199,5 @@ let running: Promise<void> | null = null;
 export function startOfflineDownload(): Promise<void> {
   if (!offlineSupported()) { set({ phase: "unsupported" }); return Promise.resolve(); }
   running ??= run().catch(() => set({ phase: "error", error: navigator.onLine ? "network" : "offline" })).finally(() => { running = null; });
-  return running;
-}
-
-/** Re-download every app resource from the server, without trusting existing caches. */
-export function updateOfflineResources(): Promise<void> {
-  if (!offlineSupported()) { set({ phase: "unsupported" }); return Promise.resolve(); }
-  if (!navigator.onLine) {
-    set({ phase: "error", error: "offline" });
-    return Promise.resolve();
-  }
-  running ??= run(true).catch(() => set({ phase: "error", error: navigator.onLine ? "network" : "offline" })).finally(() => { running = null; });
   return running;
 }

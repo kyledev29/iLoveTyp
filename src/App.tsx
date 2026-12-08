@@ -11,13 +11,18 @@ export default function App() {
   const route = useRoute();
   const mobile = useIsMobile();
   // Returning users: finish or update the offline files quietly in the background.
-  useEffect(() => { if (setupDone) void startOfflineDownload(); }, [setupDone]);
+  // Skipped on the setup screen: its update mode purges every cache first and would
+  // race against a download started here.
+  useEffect(() => { if (setupDone && !route.startsWith("/setup")) void startOfflineDownload(); }, [setupDone, route]);
   useEffect(() => { document.documentElement.dataset.layout = mobile ? "mobile" : "desktop"; }, [mobile]);
-
-  // First visit: always show the setup wizard until it is completed.
-  if (!setupDone) return <Setup />;
 
   const m = route.match(/^\/project\/([\w-]+)$/);
   if (m) return <Editor key={m[1]} id={m[1]} />;
+  // First visit: always show the setup wizard until it is completed.
+  // #/setup?update=1 is the repair screen behind Settings → Update.
+  if (!setupDone || route.startsWith("/setup")) {
+    const update = new URLSearchParams(route.split("?")[1] ?? "").get("update") === "1";
+    return <Setup update={update} />;
+  }
   return <Dashboard />;
 }

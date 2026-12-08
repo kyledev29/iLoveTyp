@@ -37,6 +37,14 @@ export const en = {
       waitingTitle: "Almost there",
       waitingBody: "iLoveTyp is saving everything it needs to work offline, including the Typst engine. This only happens once, and you can close this page and come back: it resumes where it stopped.",
     },
+    update: {
+      title: "Update iLoveTyp",
+      body: "iLoveTyp removes the old app files from this device (its service worker and its caches) and then downloads the current version from the server. Your projects, packages and settings are not touched.",
+      clearing: "Clearing old app files…",
+      cleared: "Old app files cleared. Downloading the new version…",
+      offlineWarning: "You appear to be offline. Connect to the internet before updating, so the new version can be downloaded.",
+      back: "Back to projects",
+    },
     storage: {
       title: "Set up local storage",
       body: "Projects, packages and fonts are saved inside this browser. Ask the browser to keep them, so they are not cleared when the device runs low on space.",

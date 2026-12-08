@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Brush, Code2, Eye, HardDrive, Info, Keyboard, SlidersHorizontal } from "lucide-react";
 import { useI18n, locales } from "../i18n";
+import { navigate } from "../router";
 import { APP } from "../app-info";
 import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
 import { listPackages, removePackage, type PkgRecord } from "../packages/store";
 import { listProjects } from "../storage/db";
-import { updateOfflineResources, useOfflineStatus } from "../offline/assets";
+import { useOfflineStatus } from "../offline/assets";
 import { formatBytes } from "../storage/persistence";
 import { Dialog } from "./Dialog";
 import { Button, Segmented } from "./ui";
@@ -114,7 +115,7 @@ const SECTIONS: { id: Section; icon: ReactNode }[] = [
   { id: "about", icon: <Info size={16} /> },
 ];
 
-function StorageUsage() {
+function StorageUsage({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const [pkgs, setPkgs] = useState<PkgRecord[]>([]);
   const [projects, setProjects] = useState(0);
@@ -130,7 +131,10 @@ function StorageUsage() {
   return (
     <>
       <Row title={t("settings.offline.title")} hint={offlineText}>
-        <Button type="button" disabled={off.phase === "downloading" || off.phase === "checking" || off.phase === "unsupported"} onClick={() => void updateOfflineResources()}>
+        {/* Updating now happens on the Setup screen: it first clears every old service worker
+            and app cache (user data is kept), then re-downloads the current build. */}
+        <Button type="button" disabled={off.phase === "downloading" || off.phase === "checking" || off.phase === "unsupported"}
+          onClick={() => { onClose(); navigate("/setup?update=1"); }}>
           {t("settings.offline.action")}
         </Button>
       </Row>
@@ -207,7 +211,7 @@ export function SettingsDialog({ onClose, initial = "general" }: { onClose: () =
     </>,
     storage: <>
       <div className="py-3.5"><StorageStatus /></div>
-      <StorageUsage />
+      <StorageUsage onClose={onClose} />
     </>,
     shortcuts: <dl className="py-2">{shortcuts.map(([k, d]) => (
       <div key={k} className="flex items-center justify-between border-b border-line py-2.5 text-sm last:border-0"><dt className="text-muted">{d}</dt><dd><kbd className="rounded border border-line bg-sunken px-2 py-0.5 font-mono text-xs">{k}</kbd></dd></div>

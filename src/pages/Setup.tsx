@@ -6,13 +6,65 @@ import { navigate } from "../router";
 import { Button, Logo } from "../components/ui";
 import { StorageStatus } from "../components/StorageStatus";
 import { OfflineProgress } from "../components/OfflineProgress";
-import { startOfflineDownload, useOfflineStatus } from "../offline/assets";
+import { purgeAppCaches, startOfflineDownload, useOfflineStatus } from "../offline/assets";
 import { formatBytes } from "../storage/persistence";
 import { ThemeLanguage } from "../components/SettingsDialog";
 
 const TOTAL = 3;
 
-export default function Setup() {
+function finishSetup() {
+  updateSettings({ setupDone: true });
+  navigate("/");
+}
+
+/** Screen behind Settings → Update. Repairs a broken offline state after a deployment:
+    unregisters every old service worker, deletes the old app caches (never user data),
+    reloads into a clean state and re-downloads the current build. */
+function UpdateScreen() {
+  const { t } = useI18n();
+  const offline = useOfflineStatus();
+  const [purge, setPurge] = useState<"clearing" | "cleared" | "offline">("clearing");
+
+  const begin = () => {
+    setPurge("clearing");
+    void (async () => {
+      // Purging drops the local copy, so never do it without a network to re-download from.
+      if (!navigator.onLine) { setPurge("offline"); return; }
+      const removed = await purgeAppCaches();
+      // Start from a clean page: no old worker, nothing served from a deleted cache.
+      if (removed) { location.reload(); return; }
+      setPurge("cleared");
+      void startOfflineDownload();
+    })();
+  };
+  useEffect(begin, []);
+
+  return (
+    <main className="flex min-h-full items-center justify-center p-4">
+      <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-sm sm:p-9">
+        <div className="mb-8 flex items-center gap-2.5"><Logo /><span className="font-semibold">{t("app.name")}</span></div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("setup.update.title")}</h1>
+        <p className="mt-3 max-w-prose text-muted">{t("setup.update.body")}</p>
+        <div className="mt-5 text-sm">
+          {purge === "clearing" && <p className="text-muted">{t("setup.update.clearing")}</p>}
+          {purge === "cleared" && <p className="text-accent">{t("setup.update.cleared")}</p>}
+          {purge === "offline" && (
+            <div role="alert">
+              <p className="text-danger">{t("setup.update.offlineWarning")}</p>
+              <Button variant="primary" className="mt-3" onClick={begin}>{t("setup.offline.retry")}</Button>
+            </div>
+          )}
+        </div>
+        {purge !== "offline" && <OfflineProgress large onSkip={finishSetup} />}
+        <div className="mt-8 flex justify-end">
+          <Button variant={offline.phase === "ready" ? "primary" : "ghost"} onClick={finishSetup}>{t("setup.update.back")}</Button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Wizard() {
   const { t } = useI18n();
   const [step, setStep] = useState(1);
   const [persisted, setPersisted] = useState<boolean | null>(null); // actual browser state, also when it was granted earlier
@@ -25,12 +77,8 @@ export default function Setup() {
   // Everything the app needs is downloaded in the background from the very first screen.
   useEffect(() => { void startOfflineDownload(); }, []);
 
-  function complete() {
-    updateSettings({ setupDone: true });
-    navigate("/");
-  }
-  function finish() { if (offlineDone) complete(); else setWaiting(true); }
-  useEffect(() => { if (waiting && offlineDone) complete(); }, [waiting, offlineDone]);
+  function finish() { if (offlineDone) finishSetup(); else setWaiting(true); }
+  useEffect(() => { if (waiting && offlineDone) finishSetup(); }, [waiting, offlineDone]);
 
   if (waiting) {
     return (
@@ -39,7 +87,7 @@ export default function Setup() {
           <div className="mb-8 flex items-center gap-2.5"><Logo /><span className="font-semibold">{t("app.name")}</span></div>
           <h1 className="text-2xl font-semibold tracking-tight">{t("setup.offline.waitingTitle")}</h1>
           <p className="mt-3 text-muted">{t("setup.offline.waitingBody")}</p>
-          <OfflineProgress large onSkip={complete} />
+          <OfflineProgress large onSkip={finishSetup} />
         </div>
       </main>
     );
@@ -117,4 +165,8 @@ export default function Setup() {
       </div>
     </main>
   );
+}
+
+export default function Setup({ update = false }: { update?: boolean }) {
+  return update ? <UpdateScreen /> : <Wizard />;
 }

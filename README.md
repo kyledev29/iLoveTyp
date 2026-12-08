@@ -31,8 +31,12 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
 - The Setup page starts downloading all files (app, Typst engine, fonts, about 37 MB) into Cache Storage
   (`ilovetyp-<version>`) with byte progress. If the wizard is finished first, a progress page waits for the download.
 - The service worker serves those files cache-first, so the app starts and compiles without a network.
+- Every service worker serves only its own `ilovetyp-<version>` cache and never claims pages opened by an
+  older worker, so a running page and its files always come from the same version (no mixed versions after a deploy).
 - On a new deployment the app updates quietly in the background; unchanged files (such as the engine) are copied
-  from the previous cache instead of being downloaded again.
+  from the previous cache instead of being downloaded again. Old caches are only deleted once no running page
+  still needs them. Settings → Update goes to the Setup page, which first unregisters every old service worker
+  and deletes the old caches (user data is never touched), then re-downloads the current build.
 - Test it with a production build: `npm run build && npm run preview`, finish Setup, then go offline.
 
 ## Features
