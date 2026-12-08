@@ -66,7 +66,11 @@ self.addEventListener("fetch", (e) => {
       if (hit) return hit;
     }
     const res = await fetch(req);
-    if (res.ok && res.type === "basic") (await caches.open(CACHE)).put(req, res.clone());
+    // The updater uses cache:"reload" and writes verified responses to a staging
+    // cache itself. Do not also overwrite the active cache before the update commits.
+    if (req.cache !== "reload" && res.ok && res.type === "basic") {
+      (await caches.open(CACHE)).put(req, res.clone());
+    }
     return res;
   })());
 });
