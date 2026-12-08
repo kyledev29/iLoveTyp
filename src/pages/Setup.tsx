@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HardDrive, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../i18n";
 import { updateSettings } from "../storage/settings";
 import { navigate } from "../router";
 import { Button, Logo } from "../components/ui";
 import { StorageStatus } from "../components/StorageStatus";
+import { OfflineProgress } from "../components/OfflineProgress";
+import { startOfflineDownload, useOfflineStatus } from "../offline/assets";
+import { formatBytes } from "../storage/persistence";
 import { ThemeLanguage } from "../components/SettingsDialog";
 
 const TOTAL = 3;
@@ -15,9 +18,31 @@ export default function Setup() {
   const [persisted, setPersisted] = useState<boolean | null>(null); // actual browser state, also when it was granted earlier
   const [asked, setAsked] = useState(false);
 
-  function finish() {
+  const offline = useOfflineStatus();
+  const [waiting, setWaiting] = useState(false); // wizard done, but the offline files are still downloading
+  const offlineDone = offline.phase === "ready" || offline.phase === "unsupported";
+
+  // Everything the app needs is downloaded in the background from the very first screen.
+  useEffect(() => { void startOfflineDownload(); }, []);
+
+  function complete() {
     updateSettings({ setupDone: true });
     navigate("/");
+  }
+  function finish() { if (offlineDone) complete(); else setWaiting(true); }
+  useEffect(() => { if (waiting && offlineDone) complete(); }, [waiting, offlineDone]);
+
+  if (waiting) {
+    return (
+      <main className="flex min-h-full items-center justify-center p-4">
+        <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-sm sm:p-9">
+          <div className="mb-8 flex items-center gap-2.5"><Logo /><span className="font-semibold">{t("app.name")}</span></div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("setup.offline.waitingTitle")}</h1>
+          <p className="mt-3 text-muted">{t("setup.offline.waitingBody")}</p>
+          <OfflineProgress large onSkip={complete} />
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -41,6 +66,7 @@ export default function Setup() {
           <section>
             <h1 className="text-2xl font-semibold tracking-tight">{t("setup.welcome.title")}</h1>
             <p className="mt-3 max-w-prose text-muted">{t("setup.welcome.body")}</p>
+            {offline.phase !== "unsupported" && <p className="mt-3 max-w-prose text-sm text-muted">{t("setup.welcome.offlineNote", { size: offline.total ? ` (${formatBytes(offline.total)})` : "" })}</p>}
             <div role="note" className="mt-6 flex gap-3 rounded-md border border-line bg-sunken p-4">
               <ShieldAlert size={20} className="mt-0.5 shrink-0 text-accent" />
               <div>
@@ -86,6 +112,8 @@ export default function Setup() {
             </div>
           </section>
         )}
+
+        <OfflineProgress />
       </div>
     </main>
   );

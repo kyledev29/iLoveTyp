@@ -24,6 +24,17 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
     src/storage/    settings, project/folder metadata
     src/i18n/       typed translations (en.ts)
 
+## Offline
+
+- `npm run build` also writes `dist/precache-manifest.json` (every file with a content hash) and `dist/sw.js`
+  (`scripts/offline-plugin.mjs`). Development builds (`npm run dev`) never cache anything.
+- The Setup page starts downloading all files (app, Typst engine, fonts, about 37 MB) into Cache Storage
+  (`ilovetyp-<version>`) with byte progress. If the wizard is finished first, a progress page waits for the download.
+- The service worker serves those files cache-first, so the app starts and compiles without a network.
+- On a new deployment the app updates quietly in the background; unchanged files (such as the engine) are copied
+  from the previous cache instead of being downloaded again.
+- Test it with a production build: `npm run build && npm run preview`, finish Setup, then go offline.
+
 ## Features
 
 - Dashboard and editor share one menu bar; menus change with the page. The setup wizard has none.

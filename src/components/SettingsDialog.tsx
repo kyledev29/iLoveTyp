@@ -5,6 +5,7 @@ import { APP } from "../app-info";
 import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
 import { listPackages, removePackage, type PkgRecord } from "../packages/store";
 import { listProjects } from "../storage/db";
+import { startOfflineDownload, useOfflineStatus } from "../offline/assets";
 import { formatBytes } from "../storage/persistence";
 import { Dialog } from "./Dialog";
 import { Button, Segmented } from "./ui";
@@ -120,8 +121,19 @@ function StorageUsage() {
   const refresh = () => { void listPackages().then(setPkgs, () => setPkgs([])); void listProjects().then((p) => setProjects(p.length), () => setProjects(0)); };
   useEffect(refresh, []);
   const size = pkgs.reduce((n, p) => n + p.size, 0);
+  const off = useOfflineStatus();
+  const percent = off.total ? Math.floor((off.loaded / off.total) * 100) : 0;
+  const offlineText = off.phase === "ready" ? t("settings.offline.ready", { size: formatBytes(off.total), version: off.version ?? "" })
+    : off.phase === "downloading" || off.phase === "checking" ? t("settings.offline.downloading", { percent })
+    : off.phase === "unsupported" ? t("settings.offline.unsupported")
+    : off.phase === "error" ? t("settings.offline.error") : t("settings.offline.missing");
   return (
     <>
+      <Row title={t("settings.offline.title")} hint={offlineText}>
+        <Button disabled={off.phase === "downloading" || off.phase === "checking" || off.phase === "unsupported"} onClick={() => void startOfflineDownload()}>
+          {off.phase === "error" ? t("settings.offline.retry") : t("settings.offline.action")}
+        </Button>
+      </Row>
       <Row title={t("settings.storageProjects")} hint={t("settings.storageProjectsHint")}><span className="text-sm tabular-nums">{projects}</span></Row>
       <Row title={t("settings.storagePackages")} hint={t("settings.storagePackagesHint", { size: formatBytes(size) })}>
         <Button disabled={!pkgs.length} onClick={async () => { for (const p of pkgs) await removePackage(p.spec); refresh(); }}>
