@@ -39,6 +39,10 @@ function UpdateScreen() {
   };
   useEffect(begin, []);
 
+  // Only the latest status is shown: once the download has finished (or failed), the
+  // earlier "old files cleared" line is stale and would stack under the new result.
+  const showPurgeMsg = offline.phase === "idle" || offline.phase === "checking" || offline.phase === "downloading";
+
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-sm sm:p-9">
@@ -47,7 +51,7 @@ function UpdateScreen() {
         <p className="mt-3 max-w-prose text-muted">{t("setup.update.body")}</p>
         <div className="mt-5 text-sm">
           {purge === "clearing" && <p className="text-muted">{t("setup.update.clearing")}</p>}
-          {purge === "cleared" && <p className="text-accent">{t("setup.update.cleared")}</p>}
+          {purge === "cleared" && showPurgeMsg && <p className="text-accent">{t("setup.update.cleared")}</p>}
           {purge === "offline" && (
             <div role="alert">
               <p className="text-danger">{t("setup.update.offlineWarning")}</p>
@@ -133,7 +137,7 @@ function Wizard() {
             <div className="mb-3 flex items-center gap-2 text-accent"><HardDrive size={20} /></div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("setup.storage.title")}</h1>
             <p className="mt-3 text-muted">{t("setup.storage.body")}</p>
-            <div className="mt-5"><StorageStatus onPersisted={setPersisted} onResult={() => setAsked(true)} /></div>
+            <div className="mt-5"><StorageStatus showGranted={false} onPersisted={setPersisted} onResult={() => setAsked(true)} /></div>
             <p role={persisted === true || !asked ? "status" : "alert"} className={`mt-3 text-sm ${persisted === true || !asked ? "text-accent" : "text-danger"}`}>
               {persisted === true && t("setup.storage.granted")}
               {persisted !== true && asked && t("setup.storage.denied")}

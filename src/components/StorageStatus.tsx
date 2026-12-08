@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { formatBytes, readStorageInfo, requestPersistence, type StorageInfo } from "../storage/persistence";
 import { Button } from "./ui";
 
-export function StorageStatus({ onResult, onPersisted }: { onResult?: (granted: boolean) => void; onPersisted?: (persisted: boolean | null) => void }) {
+export function StorageStatus({ onResult, onPersisted, showGranted = true }: { onResult?: (granted: boolean) => void; onPersisted?: (persisted: boolean | null) => void; /** Set to false when the parent already shows its own "granted" message. */ showGranted?: boolean }) {
   const { t } = useI18n();
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [failed, setFailed] = useState(false);
@@ -68,7 +68,7 @@ export function StorageStatus({ onResult, onPersisted }: { onResult?: (granted: 
       </dl>
       {failed && <p role="alert" className="mt-3 text-sm text-danger">{t("storageStatus.requestFailed")}</p>}
       {result === "denied" && <p role="status" className="mt-3 text-sm text-muted">{t("storageStatus.requestDenied")}</p>}
-      {result === "granted" && <p role="status" className="mt-3 text-sm text-accent">{t("setup.storage.granted")}</p>}
+      {showGranted && result === "granted" && <p role="status" className="mt-3 text-sm text-accent">{t("setup.storage.granted")}</p>}
       {info?.persisted !== true && (
         <Button type="button" variant="primary" className="mt-4" onClick={request} disabled={busy}>
           {busy ? t("storageStatus.requesting") : t("setup.storage.allow")}
