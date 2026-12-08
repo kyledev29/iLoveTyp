@@ -123,35 +123,6 @@ async function run() {
   set({ phase: "ready", loaded: manifest.total, total: manifest.total, version: manifest.version });
 }
 
-export interface CacheHealth {
-  /** Every file of the newest precache manifest is present in Cache Storage. */
-  complete: boolean;
-  /** Whether a precache manifest was found at all (false in dev builds / no SW). */
-  known: boolean;
-  total: number;
-  missing: string[];
-  version: string | null;
-}
-
-/**
- * Verifies that the offline cache actually holds every file of the newest manifest.
- * Catches the "engine could not start offline" case: a download that was interrupted
- * (the engine wasm is downloaded last, so it is what goes missing) or evicted by the browser.
- */
-export async function cacheHealth(): Promise<CacheHealth> {
-  const opts = { ignoreVary: true, ignoreSearch: true } as const;
-  try {
-    const m = await caches.match(abs("precache-manifest.json"), opts);
-    if (!m) return { complete: false, known: false, total: 0, missing: [], version: null };
-    const manifest: Manifest = await m.json();
-    const missing: string[] = [];
-    for (const f of manifest.files) if (!(await caches.match(abs(f.url), opts))) missing.push(f.url);
-    return { complete: !missing.length, known: true, total: manifest.files.length, missing, version: manifest.version };
-  } catch {
-    return { complete: false, known: false, total: 0, missing: [], version: null };
-  }
-}
-
 let running: Promise<void> | null = null;
 /** Starts (or resumes) the download. Calling it while one is running returns the same promise. */
 export function startOfflineDownload(): Promise<void> {
