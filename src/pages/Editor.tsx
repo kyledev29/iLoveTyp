@@ -20,7 +20,7 @@ import { DropdownButton, type Menu } from "../components/MenuBar";
 import { TopBar } from "../components/TopBar";
 import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
-import { Button, BrandNavigation } from "../components/ui";
+import { Button, Logo } from "../components/ui";
 import { navigate } from "../router";
 
 const dec = new TextDecoder();
@@ -492,7 +492,7 @@ export default function EditorPage({ id }: { id: string }) {
       <TopBar
         compact={mobile}
         menus={menus}
-        leading={<BrandNavigation mode="back" onClick={() => navigate("/")} label={t("editor.back")} />}
+        leading={<button onClick={() => navigate("/")} title={t("editor.back")} aria-label={t("editor.back")} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-sunken"><Logo size={22} /><ArrowLeft size={14} className="text-muted" /></button>}
         center={mobile ? <span className="text-fg">{project?.name}</span> : <>{project?.name} <span className="mx-1">›</span> <span className="text-fg">{active || "—"}</span></>}
         right={<>
           <span className="hidden text-xs text-muted lg:inline" aria-live="polite">
