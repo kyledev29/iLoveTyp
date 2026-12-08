@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
 import { navigate } from "../router";
-import { Badge, Button, Logo } from "../components/ui";
+import { Badge, Button, BrandNavigation } from "../components/ui";
 import { TopBar } from "../components/TopBar";
 import type { Menu } from "../components/MenuBar";
 import { APP } from "../app-info";
@@ -110,7 +110,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar compact={mobile} menus={menus} leading={<span className="px-1"><Logo size={22} /></span>} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
+      <TopBar compact={mobile} menus={menus} leading={<BrandNavigation mode="home" onClick={() => navigate("/")} label={t("app.name")} />} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
       <div className="flex min-h-0 flex-1">
       <nav className={`${mobile ? "hidden" : "flex"} w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3`} aria-label="Main">
         <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
