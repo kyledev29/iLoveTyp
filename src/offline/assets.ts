@@ -55,11 +55,19 @@ async function previousCaches(current: string) {
 
 async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
   const url = abs(f.url);
+  // Cloudflare Pages redirects /index.html to /. Fetch the canonical app root,
+  // but keep the cache key as /index.html so the service worker can find it.
+  const requestUrl = f.url === "index.html" ? root().href : url;
   for (let attempt = 0; ; attempt++) {
     let counted = 0;
     try {
-      const res = await fetch(url, { cache: "reload" });
+      const requestOptions: RequestInit = { cache: "reload" };
+      if (f.url === "index.html") requestOptions.redirect = "error";
+      const res = await fetch(requestUrl, requestOptions);
       if (!res.ok) throw new Error(`${res.status} ${f.url}`);
+      if (f.url === "index.html" && res.redirected) {
+        throw new Error(`App shell unexpectedly redirected: ${res.url}`);
+      }
       const reader = res.clone().body?.getReader();
       const stored = cache.put(url, res);
       if (reader) for (;;) { const { done, value } = await reader.read(); if (done) break; counted += value.length; onBytes(value.length); }

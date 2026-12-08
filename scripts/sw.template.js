@@ -4,6 +4,9 @@
 const VERSION = "__VERSION__";
 const CACHE = "ilovetyp-" + VERSION;
 const INDEX = new URL("index.html", self.registration.scope).href;
+// Cloudflare Pages may redirect /index.html to /. Fetch the canonical app root
+// and store its response under the index.html cache key instead.
+const APP_SHELL = new URL("./", self.registration.scope).href;
 const MANIFEST = new URL("precache-manifest.json", self.registration.scope).href;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -33,9 +36,15 @@ self.addEventListener("fetch", (e) => {
   // Navigations get the app shell. Refresh it in the background when online.
   if (req.mode === "navigate") {
     e.respondWith((async () => {
-      const hit = await lookup(INDEX);
-      const refresh = fetch(INDEX, { cache: "no-store" })
-        .then(async (res) => { if (res.ok) await (await caches.open(CACHE)).put(INDEX, res.clone()); return res; })
+      const cached = await lookup(INDEX);
+      // Do not reuse a legacy /index.html -> / redirect response from an older cache.
+      const hit = cached && !cached.redirected ? cached : null;
+      const refresh = fetch(APP_SHELL, { cache: "no-store", redirect: "error" })
+        .then(async (res) => {
+          if (!res.ok || res.redirected) return null;
+          await (await caches.open(CACHE)).put(INDEX, res.clone());
+          return res;
+        })
         .catch(() => null);
       e.waitUntil(refresh);
       return hit || (await refresh) || Response.error();
