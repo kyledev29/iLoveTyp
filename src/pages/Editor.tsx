@@ -22,6 +22,7 @@ import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, Logo } from "../components/ui";
 import { navigate } from "../router";
+import { cacheHealth, offlineSupported, useOfflineStatus, type CacheHealth } from "../offline/assets";
 
 const dec = new TextDecoder();
 type PanelId = "files" | "search" | "outline" | "improve";
@@ -61,6 +62,8 @@ export default function EditorPage({ id }: { id: string }) {
   const [lastTyp, setLastTyp] = useState(DEFAULT_MAIN_FILE);
   const [engine, setEngine] = useState<"loading" | "ready" | "error">("loading");
   const [progress, setProgress] = useState(0);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [engineHealth, setEngineHealth] = useState<CacheHealth | null>(null);
   const [status, setStatus] = useState<{ compiling: boolean; ms?: number; failed?: boolean; error?: string }>({ compiling: false });
   const [diags, setDiags] = useState<Diagnostic[]>([]);
   const [missing, setMissing] = useState<MissingPackageInfo[]>([]);
@@ -132,10 +135,26 @@ export default function EditorPage({ id }: { id: string }) {
       client.onProgress = setProgress;
       await ready;
       await client.reset(Object.fromEntries(map));
-      if (!cancelled) setEngine("ready");
-    })().catch(() => { if (!cancelled) setEngine("error"); });
+      if (!cancelled) { setEngineError(null); setEngine("ready"); }
+    })().catch(async (e) => {
+      if (cancelled) return;
+      setEngineError(e instanceof Error ? e.message : String(e));
+      // Distinguish "browser could not fetch the engine" from an incomplete offline cache,
+      // so the user gets an actionable hint instead of a dead end.
+      setEngineHealth(offlineSupported() ? await cacheHealth() : null);
+      setEngine("error");
+    });
     return () => { cancelled = true; };
   }, [id, retry, pinKey]);
+
+  // When the offline download finishes while the engine is stuck in the error state,
+  // start it once more automatically (this is how a repair after an interrupted download looks).
+  const off = useOfflineStatus();
+  const prevPhase = useRef(off.phase);
+  useEffect(() => {
+    if (off.phase === "ready" && prevPhase.current !== "ready" && engine === "error") setRetry((n) => n + 1);
+    prevPhase.current = off.phase;
+  }, [off.phase, engine]);
 
   useEffect(() => { if (active.endsWith(".typ")) setLastTyp(active); }, [active]);
 
@@ -630,7 +649,17 @@ export default function EditorPage({ id }: { id: string }) {
               {engine !== "ready" && (
                 <div className={`absolute inset-0 flex items-center justify-center bg-sunken/90 p-6 text-center ${mobile ? "" : "top-8"}`}>
                   {engine === "error" ? (
-                    <div><p className="mb-3">{t("editor.status.engineFailed")}</p><Button onClick={() => setRetry((n) => n + 1)}>{t("editor.status.retry")}</Button></div>
+                    <div className="max-w-md">
+                      <p className="mb-2">{t("editor.status.engineFailed")}</p>
+                      {engineError && <p className="mb-3 break-words font-mono text-xs text-muted">{engineError}</p>}
+                      {engineHealth?.known && !engineHealth.complete && (
+                        <div role="note" className="mb-3 rounded-md border border-line bg-surface p-3 text-left text-sm text-muted">
+                          <p className="text-danger">{t("editor.status.engineCacheBroken", { missing: engineHealth.missing.length, total: engineHealth.total })}</p>
+                          <p className="mt-1">{t("editor.status.engineCacheFix")}</p>
+                        </div>
+                      )}
+                      <Button onClick={() => setRetry((n) => n + 1)}>{t("editor.status.retry")}</Button>
+                    </div>
                   ) : (
                     <div className="w-64"><p className="font-medium">{t("editor.status.loadingEngine")}</p>
                       <div className="mt-3 h-1.5 rounded-full bg-line"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.round(progress * 100)}%` }} /></div>

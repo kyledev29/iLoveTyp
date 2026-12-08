@@ -239,6 +239,8 @@ export const en = {
     status: {
       loadingEngine: "Loading the Typst engine…", loadingHint: "The first start downloads about 27 MB. It is cached for offline use afterwards.",
       engineFailed: "The Typst engine could not start.", retry: "Retry",
+      engineCacheBroken: "The offline cache is incomplete: {missing} of {total} files are missing (the engine downloads last, so it is what goes missing when the download is interrupted).",
+      engineCacheFix: "Connect to the internet and retry — iLoveTyp resumes the download where it stopped and starts the engine automatically.",
       compiling: "Compiling…", compiled: "Compiled in {ms} ms", failed: "Compile failed",
       errors: "{count} errors", warnings: "{count} warnings", downloaded: "Downloaded {count} package(s) for offline use.",
       noFile: "No file is open. Pick one in the Files panel.",

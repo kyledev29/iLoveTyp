@@ -36,7 +36,8 @@ self.addEventListener("fetch", (e) => {
   // Navigations get the app shell. Refresh it in the background when online.
   if (req.mode === "navigate") {
     e.respondWith((async () => {
-      const cached = await lookup(INDEX);
+      // ignoreSearch: an installed PWA may navigate to start_url with extra query parameters.
+      const cached = await lookup(INDEX, { ignoreSearch: true });
       // Do not reuse a legacy /index.html -> / redirect response from an older cache.
       const hit = cached && !cached.redirected ? cached : null;
       const refresh = fetch(APP_SHELL, { cache: "no-store", redirect: "error" })
