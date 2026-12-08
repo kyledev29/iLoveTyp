@@ -31,7 +31,14 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
 - File manager: folders, inline create/rename (F2), drag and drop, context menu, tabs, upload by drop.
 - The preview follows the file you are editing; pin a `.typ` file (right-click) to fix the entry file.
 - Collapsible outline, project-wide search and replace, diagnostics panel.
+- Layout modes: Auto (mobile below 768 px wide), Desktop, Mobile. Mobile shows one area at a time (Sidebar, editor or preview).
 - Settings: general, appearance (theme, accent colour), editor, preview, storage, shortcuts, about.
+
+## Terms used in the code and UI
+
+- **Menu Bar**: iLoveTyp / File / Edit / View / Project / Help (`TopBar`, `MenuBar`).
+- **Toolbar**: bold, italic, underline, heading... (and the Editor/Preview toggle on mobile).
+- **Panels bar**: the column of icons; each opens a **Sidebar** (Files, Search, Outline, Improve).
 
 ## Links
 

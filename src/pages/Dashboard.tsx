@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Search, Settings } from "lucide-react";
 import { useI18n } from "../i18n";
-import { updateSettings, useSettings, type SortBy, type Theme } from "../storage/settings";
+import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
 import { navigate } from "../router";
 import { Badge, Button, Logo } from "../components/ui";
@@ -22,7 +22,8 @@ type Modal =
 
 export default function Dashboard() {
   const { t } = useI18n();
-  const { view, sortBy, sortDir, theme } = useSettings();
+  const { view, sortBy, sortDir, theme, layoutMode } = useSettings();
+  const mobile = useIsMobile();
   const { projects, folders, loading, error, refresh } = useLibrary();
   const [query, setQuery] = useState("");
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -94,6 +95,8 @@ export default function Dashboard() {
       { label: sortBy === "name" ? t("dashboard.sort.za") : t("dashboard.sort.newest"), checked: sortDir === "desc", onClick: () => updateSettings({ sortDir: "desc" }) },
       "sep",
       ...(["light", "dark", "system"] as Theme[]).map((v) => ({ label: `${t("settings.theme")}: ${t(`settings.themes.${v}`)}`, checked: theme === v, onClick: () => updateSettings({ theme: v }) })),
+      "sep",
+      ...(["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: `${t("settings.layout")}: ${t(`settings.layouts.${v}`)}`, checked: layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) })),
     ] },
     { label: t("editor.menu.help"), items: [
       { label: t("editor.help.docs"), onClick: () => window.open(APP.typstDocs, "_blank", "noopener") },
@@ -107,9 +110,9 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar menus={menus} leading={<span className="px-1"><Logo size={22} /></span>} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
+      <TopBar compact={mobile} menus={menus} leading={<span className="px-1"><Logo size={22} /></span>} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
       <div className="flex min-h-0 flex-1">
-      <nav className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3" aria-label="Main">
+      <nav className={`${mobile ? "hidden" : "flex"} w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3`} aria-label="Main">
         <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
           <FilePlus2 size={20} />
         </button>
@@ -124,7 +127,7 @@ export default function Dashboard() {
       </nav>
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-6 py-6">
+        <div className={`mx-auto max-w-6xl ${mobile ? "px-4 py-4" : "px-6 py-6"}`}>
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full max-w-md">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -142,7 +145,7 @@ export default function Dashboard() {
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}
-              className="flex w-72 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent"
+              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent ${mobile ? "w-full" : "w-72"}`}
             >
               <FilePlus2 size={20} className="text-accent" />
               <span>
@@ -152,7 +155,7 @@ export default function Dashboard() {
             </button>
             <button
               disabled
-              className="flex w-72 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left opacity-60"
+              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left opacity-60 ${mobile ? "w-full" : "w-72"}`}
             >
               <Layers size={20} className="text-muted" />
               <span className="flex-1">
@@ -168,8 +171,8 @@ export default function Dashboard() {
               <button onClick={() => setFolderId(null)} className={folder ? "text-muted hover:text-fg" : ""}>{t("dashboard.myProjects")}</button>
               {folder && (<><ChevronRight size={16} className="text-muted" /><span>{folder.name}</span></>)}
             </h1>
-            <div className="flex items-center gap-2">
-              <Button onClick={() => openModal({ kind: "new-folder" }, t("project.defaultFolderName"))}>
+            <div className={`flex items-center gap-2 ${mobile ? "w-full flex-wrap" : ""}`}>
+              <Button className="whitespace-nowrap" onClick={() => openModal({ kind: "new-folder" }, t("project.defaultFolderName"))}>
                 <FolderPlus size={16} /> {t("dashboard.newFolder")}
               </Button>
               <div className="inline-flex rounded-md border border-line bg-surface p-0.5" role="group">
@@ -186,7 +189,7 @@ export default function Dashboard() {
                   </button>
                 ))}
               </div>
-              <label className="relative">
+              <label className={`relative ${mobile ? "min-w-0 flex-1" : ""}`}>
                 <span className="sr-only">{t("dashboard.sortBy")}</span>
                 <select
                   value={`${sortBy}:${sortDir}`}
@@ -194,7 +197,7 @@ export default function Dashboard() {
                     const [by, dir] = e.target.value.split(":") as [SortBy, "asc" | "desc"];
                     updateSettings({ sortBy: by, sortDir: dir });
                   }}
-                  className="appearance-none rounded-md border border-line bg-surface py-2 pl-3 pr-8 text-sm"
+                  className={`appearance-none rounded-md border border-line bg-surface py-2 pl-3 pr-8 text-sm ${mobile ? "w-full truncate" : ""}`}
                 >
                   {sortOptions.flatMap((o) => [
                     <option key={`${o.by}:desc`} value={`${o.by}:desc`}>
@@ -227,15 +230,16 @@ export default function Dashboard() {
                 {q && <p className="mt-1 text-sm text-muted">{t("dashboard.noResultsBody")}</p>}
               </div>
             )}
-            <div className={view === "grid" ? "flex flex-wrap gap-6" : "border-t border-line"}>
+            <div className={view === "grid" ? (mobile ? "grid grid-cols-2 gap-4" : "flex flex-wrap gap-6") : "border-t border-line"}>
               {visibleFolders.map((f) => (
-                <FolderCard key={f.id} folder={f} view={view} count={projects.filter((p) => p.folderId === f.id).length} onOpen={() => setFolderId(f.id)} />
+                <FolderCard key={f.id} folder={f} view={view} compact={mobile} count={projects.filter((p) => p.folderId === f.id).length} onOpen={() => setFolderId(f.id)} />
               ))}
               {visibleProjects.map((p) => (
                 <ProjectCard
                   key={p.id}
                   project={p}
                   view={view}
+                  compact={mobile}
                   onOpen={() => navigate(`/project/${p.id}`)}
                   onDuplicate={async () => { await duplicateProject(p, `${p.name} (${t("project.copySuffix")})`); await refresh(); }}
                   onRename={() => openModal({ kind: "rename", project: p }, p.name)}

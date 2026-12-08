@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Menu as MenuIcon } from "lucide-react";
 
 export type MenuItem =
   | "sep"
@@ -32,7 +32,7 @@ export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => v
 
 const panelCls = "absolute top-full z-40 mt-1 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-line bg-surface py-1 shadow-lg";
 
-function useDismiss(open: boolean, close: () => void, root: React.RefObject<HTMLElement | null>) {
+export function useDismiss(open: boolean, close: () => void, root: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) close(); };
@@ -73,10 +73,34 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
   );
 }
 
+/** All menus of the Menu Bar folded into one hamburger button, for narrow screens. */
+export function MobileMenu({ menus, label }: { menus: Menu[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), root);
+  return (
+    <div ref={root} className="relative">
+      <button aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        className={`flex size-9 items-center justify-center rounded ${open ? "bg-sunken text-fg" : "text-muted hover:text-fg"}`}><MenuIcon size={20} /></button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full z-40 mt-1 max-h-[75dvh] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-lg">
+          {menus.map((m, i) => (
+            <div key={m.label} role="group" aria-label={m.label}>
+              {i > 0 && <div className="my-1 border-t border-line" />}
+              <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
+              <MenuList items={m.items} onPick={() => setOpen(false)} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A button with a drop-down; the panel opens towards the screen edge so it never overflows. */
 export function DropdownButton({
-  label, icon, items, onMain, mainLabel, primary,
-}: { label: string; icon?: ReactNode; items: MenuItem[]; onMain?: () => void; mainLabel?: string; primary?: boolean }) {
+  label, icon, items, onMain, mainLabel, primary, compact,
+}: { label: string; icon?: ReactNode; items: MenuItem[]; onMain?: () => void; mainLabel?: string; primary?: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), root);
@@ -86,12 +110,12 @@ export function DropdownButton({
       {onMain && (
         <button onClick={onMain} aria-label={mainLabel ?? label} title={mainLabel ?? label}
           className={`inline-flex items-center gap-1.5 rounded-l-md px-2.5 py-1.5 text-sm font-medium ${tone}`}>
-          {icon}<span className="hidden md:inline">{label}</span>
+          {icon}{!compact && <span className="hidden md:inline">{label}</span>}
         </button>
       )}
       <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label}
         className={`inline-flex items-center gap-1.5 px-2 py-1.5 text-sm font-medium ${onMain ? "rounded-r-md border-l border-white/20" : "rounded-md px-2.5"} ${tone}`}>
-        {!onMain && <>{icon}<span>{label}</span></>}
+        {!onMain && <>{icon}{!compact && <span>{label}</span>}</>}
         <ChevronDown size={14} />
       </button>
       {open && (

@@ -62,6 +62,9 @@ export const en = {
     accentCustom: "Custom",
     accentReset: "Reset",
     language: "Language",
+    layout: "Layout",
+    layoutHint: "Auto switches to the single-area mobile layout on narrow screens. Desktop and Mobile force one of them.",
+    layouts: { auto: "Auto", desktop: "Desktop", mobile: "Mobile" },
     languageHint: "More languages can be added as translations are contributed.",
     autosave: "Autosave delay",
     autosaveHint: "How long to wait after you stop typing before saving to this device.",
@@ -107,6 +110,10 @@ export const en = {
     licence: "Licence",
     licenceHint: "Free to use, modify and share under the MIT licence.",
     thirdParty: "Built with Typst, typst.ts, CodeMirror, React and other open-source projects. See THIRD_PARTY_NOTICES.md for details.",
+  },
+  mobile: {
+    menu: "Menu", back: "Back", editor: "Editor", preview: "Preview",
+    showEditor: "Show editor", showPreview: "Show preview", switchView: "Switch between editor and preview",
   },
   present: {
     title: "Presentation",
@@ -183,7 +190,7 @@ export const en = {
     help: { docs: "Typst documentation (online)", about: "About iLoveTyp" },
     panels: { files: "Files", search: "Search & Replace", outline: "Outline", improve: "Improve" },
     tree: {
-      newFile: "New file", newFolder: "New folder", duplicate: "Duplicate", copyPath: "Copy path", open: "Open",
+      newFile: "New file", newFolder: "New folder", moveTo: "Move to…", movePrompt: "Move “{name}” into folder (leave empty for the project root)", more: "Actions for {name}", duplicate: "Duplicate", copyPath: "Copy path", open: "Open",
       pin: "Pin as preview entry", unpin: "Unpin preview entry", pinned: "Pinned as preview entry", download: "Download",
       collapseAll: "Collapse folders", invalidName: "This name is not allowed.", exists: "“{name}” already exists here.",
       empty: "No files yet. Right-click to create one.", moveFailed: "Could not move: {message}",

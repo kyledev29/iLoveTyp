@@ -29,7 +29,7 @@ function Tool({ label, onClick, disabled, children }: { label: string; onClick?:
   );
 }
 
-export function ProjectCard({ project, view, ...a }: { project: Project; view: "grid" | "list" } & Actions) {
+export function ProjectCard({ project, view, compact, ...a }: { project: Project; view: "grid" | "list"; compact?: boolean } & Actions) {
   const { t, formatDate } = useI18n();
   const h = hue(project.id);
   const tools = (
@@ -50,20 +50,20 @@ export function ProjectCard({ project, view, ...a }: { project: Project; view: "
           <span className="truncate text-sm font-medium">{project.name}</span>
         </button>
         <span className="hidden text-xs text-muted sm:block">{t("dashboard.modified", { date: formatDate(project.updatedAt) })}</span>
-        <div className="flex rounded-md bg-accent/90 p-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">{tools}</div>
+        <div className={`flex rounded-md bg-accent/90 p-0.5 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${compact ? "" : "opacity-0"}`}>{tools}</div>
       </div>
     );
   }
 
   return (
-    <div className="w-40">
+    <div className={compact ? "w-full min-w-0" : "w-40"}>
       <div
-        className="group relative flex h-[230px] w-40 cursor-pointer flex-col justify-end overflow-hidden rounded-md p-3 shadow-sm"
+        className={`group relative flex cursor-pointer ${compact ? "aspect-[160/230] w-full" : "h-[230px] w-40"} flex-col justify-end overflow-hidden rounded-md p-3 shadow-sm`}
         style={{ background: `linear-gradient(160deg, hsl(${h} 80% 72%), hsl(${h + 25} 90% 42%))` }}
         onClick={a.onOpen}
       >
         <div className="absolute right-0 top-0 size-6 rounded-bl-md bg-white/30" />
-        <div className="absolute left-2 right-2 top-3 flex justify-between rounded-md bg-black/25 px-1 py-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <div className={`absolute left-2 right-2 top-3 flex justify-between rounded-md bg-black/25 px-1 py-0.5 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${compact ? "" : "opacity-0"}`}>
           {tools}
         </div>
         <span className="line-clamp-3 break-words text-2xl font-semibold leading-tight text-white/70">{project.name}</span>
@@ -74,7 +74,7 @@ export function ProjectCard({ project, view, ...a }: { project: Project; view: "
   );
 }
 
-export function FolderCard({ folder, count, view, onOpen }: { folder: Folder; count: number; view: "grid" | "list"; onOpen: () => void }) {
+export function FolderCard({ folder, count, view, onOpen, compact }: { folder: Folder; count: number; view: "grid" | "list"; onOpen: () => void; compact?: boolean }) {
   const { t } = useI18n();
   if (view === "list") {
     return (
@@ -86,8 +86,8 @@ export function FolderCard({ folder, count, view, onOpen }: { folder: Folder; co
     );
   }
   return (
-    <button onClick={onOpen} className="w-40 text-left">
-      <div className="flex h-[230px] w-40 items-center justify-center rounded-md border border-line bg-sunken hover:border-accent">
+    <button onClick={onOpen} className={`text-left ${compact ? "w-full min-w-0" : "w-40"}`}>
+      <div className={`flex items-center justify-center ${compact ? "aspect-[160/230] w-full" : "h-[230px] w-40"} rounded-md border border-line bg-sunken hover:border-accent`}>
         <FolderClosed size={56} strokeWidth={1.25} className="text-accent" />
       </div>
       <div className="mt-2 truncate text-sm">{folder.name}</div>

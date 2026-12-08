@@ -5,6 +5,7 @@ export type ViewMode = "grid" | "list";
 export type SortBy = "modified" | "created" | "name";
 export type SortDir = "desc" | "asc";
 export type CompileMode = "typing" | "save";
+export type LayoutMode = "auto" | "desktop" | "mobile";
 
 export interface Settings {
   setupDone: boolean;
@@ -14,6 +15,7 @@ export interface Settings {
   invertPreview: boolean;
   // general
   locale: string;
+  layoutMode: LayoutMode;
   // dashboard
   view: ViewMode;
   sortBy: SortBy;
@@ -41,6 +43,7 @@ export const defaults: Settings = {
   accent: DEFAULT_ACCENT,
   invertPreview: false,
   locale: "en",
+  layoutMode: "auto",
   view: "grid",
   sortBy: "modified",
   sortDir: "desc",
@@ -149,4 +152,15 @@ export function useIsDark(): boolean {
     () => matchMedia("(prefers-color-scheme: dark)").matches,
   );
   return s.theme === "dark" || (s.theme === "system" && sys);
+}
+
+/** Narrow screens switch to the single-area mobile layout when the mode is "auto". */
+const MOBILE_QUERY = "(max-width: 767px)";
+export function useIsMobile(): boolean {
+  const { layoutMode } = useSettings();
+  const narrow = useSyncExternalStore(
+    (cb) => { const m = matchMedia(MOBILE_QUERY); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => matchMedia(MOBILE_QUERY).matches,
+  );
+  return layoutMode === "mobile" || (layoutMode === "auto" && narrow);
 }

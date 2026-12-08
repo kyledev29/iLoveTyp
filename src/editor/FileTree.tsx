@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, ChevronsDownUp, File, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Pin, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, File, MoreVertical, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Pin, Upload } from "lucide-react";
 import { useI18n } from "../i18n";
 import { isImageFile, type FileEntry } from "../project/fs";
 import { ContextMenu, type MenuItem } from "../components/MenuBar";
@@ -46,6 +46,9 @@ export interface FileTreeProps {
   onUploadRequest: (dir: string) => void;
   onUploadFiles: (files: File[], dir: string) => void;
   onPin: (path: string | null) => void;
+  onMoveTo: (path: string) => void;
+  /** Touch layout: larger rows and a visible "more" button instead of right-click and drag. */
+  touch?: boolean;
 }
 
 export function FileTree(p: FileTreeProps) {
@@ -148,6 +151,7 @@ export function FileTree(p: FileTreeProps) {
     const t0 = target;
     const common: MenuItem[] = [
       { label: t("common.rename"), shortcut: "F2", onClick: () => startRename(t0.path, t0.kind) },
+      { label: t("editor.tree.moveTo"), onClick: () => p.onMoveTo(t0.path) },
       { label: t("editor.tree.duplicate"), disabled: t0.kind === "dir", onClick: () => p.onDuplicate(t0.path) },
       { label: t("editor.tree.copyPath"), onClick: () => void navigator.clipboard?.writeText(t0.path) },
       { label: t("common.delete"), shortcut: "Del", onClick: () => p.onDelete(t0.path, t0.kind) },
@@ -215,12 +219,17 @@ export function FileTree(p: FileTreeProps) {
               }}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected({ path: n.path, kind: n.kind }); setMenu({ x: e.clientX, y: e.clientY, target: { path: n.path, kind: n.kind } }); }}
               style={{ paddingLeft: 8 + r.depth * 14 }}
-              className={`flex cursor-pointer items-center gap-1.5 py-1 pr-2 text-sm ${dragOver === n.path ? "bg-accent/20" : isSel ? "bg-sunken" : "hover:bg-sunken/70"}`}
+              className={`flex cursor-pointer items-center gap-1.5 pr-1 text-sm ${p.touch ? "py-2" : "py-1 pr-2"} ${dragOver === n.path ? "bg-accent/20" : isSel ? "bg-sunken" : "hover:bg-sunken/70"}`}
             >
               <span className="flex w-4 shrink-0 justify-center text-muted">{n.kind === "dir" && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}</span>
               <Icon size={15} className={n.kind === "dir" ? "shrink-0 text-accent" : "shrink-0 text-muted"} />
               <span className={`min-w-0 flex-1 truncate ${p.active === n.path ? "font-semibold text-accent" : ""}`}>{n.name}</span>
               {p.pinned === n.path && <Pin size={13} className="shrink-0 text-accent" aria-label={t("editor.tree.pinned")} />}
+              {p.touch && (
+                <button aria-label={t("editor.tree.more", { name: n.name })}
+                  onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setSelected({ path: n.path, kind: n.kind }); setMenu({ x: r.right - 180, y: r.bottom, target: { path: n.path, kind: n.kind } }); }}
+                  className="shrink-0 rounded p-1.5 text-muted"><MoreVertical size={16} /></button>
+              )}
             </div>
           );
         })}

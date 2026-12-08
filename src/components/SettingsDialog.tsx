@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Brush, Code2, Eye, HardDrive, Info, Keyboard, SlidersHorizontal } from "lucide-react";
 import { useI18n, locales } from "../i18n";
 import { APP } from "../app-info";
-import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type Settings, type Theme } from "../storage/settings";
+import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
 import { listPackages, removePackage, type PkgRecord } from "../packages/store";
 import { listProjects } from "../storage/db";
 import { formatBytes } from "../storage/persistence";
@@ -150,6 +150,10 @@ export function SettingsDialog({ onClose, initial = "general" }: { onClose: () =
   const body: Record<Section, ReactNode> = {
     general: <>
       <Row title={t("settings.language")} hint={t("settings.languageHint")}><ThemeLanguageSelect /></Row>
+      <Row title={t("settings.layout")} hint={t("settings.layoutHint")}>
+        <Segmented<LayoutMode> label={t("settings.layout")} value={s.layoutMode} onChange={(v) => set("layoutMode", v)}
+          options={(["auto", "desktop", "mobile"] as const).map((v) => ({ value: v, label: t(`settings.layouts.${v}`) }))} />
+      </Row>
       <Row title={t("settings.autosave")} hint={t("settings.autosaveHint")}>
         <Select label={t("settings.autosave")} value={s.autosaveDelay} onChange={(v) => set("autosaveDelay", v)}
           options={[300, 600, 1000, 2000, 5000].map((v) => ({ value: v, label: `${v} ms` }))} />
