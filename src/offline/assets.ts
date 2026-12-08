@@ -61,7 +61,7 @@ async function verifyResponse(res: Response, expectedHash: string): Promise<numb
   return bytes.byteLength;
 }
 
-async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
+async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void, cacheKey = abs(f.url)) {
   const url = abs(f.url);
   // Cloudflare Pages redirects /index.html to /. Fetch the canonical app root,
   // but keep the cache key as /index.html so the service worker can find it.
@@ -78,7 +78,7 @@ async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
       }
       counted = await verifyResponse(res, f.hash);
       onBytes(counted);
-      await cache.put(url, res);
+      await cache.put(cacheKey, res);
       return;
     } catch (e) {
       if (counted) onBytes(-counted); // this attempt will be redone from zero
@@ -88,7 +88,7 @@ async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
   }
 }
 
-async function run() {
+async function run(forceRefresh = false) {
   set({ phase: "checking", error: null });
   let manifest: Manifest;
   try {
@@ -98,29 +98,43 @@ async function run() {
     return;
   }
   const name = PREFIX + manifest.version;
-  const cache = await caches.open(name);
-  const old = await previousCaches(name);
+  // Forced updates are downloaded into a temporary cache first. The currently
+  // working offline copy remains intact unless every resource downloads cleanly.
+  const stagingToken = forceRefresh ? `${manifest.version}-${Date.now()}` : "";
+  const stagingName = forceRefresh ? `${PREFIX}staging-${stagingToken}` : name;
+  const stagingKey = (rel: string) => {
+    const key = new URL(abs(rel));
+    if (forceRefresh) key.searchParams.set("__ilovetyp_staging", stagingToken);
+    return key.href;
+  };
+  const cache = await caches.open(stagingName);
+  const old = forceRefresh ? [] : await previousCaches(name);
 
   let loaded = 0;
   const todo: Entry[] = [];
-  for (const f of manifest.files) {
-    const key = abs(f.url);
-    const current = await cache.match(key);
-    if (current) {
-      try { loaded += await verifyResponse(current, f.hash); continue; }
-      catch { await cache.delete(key); } // discard a truncated/stale entry instead of declaring offline ready
+  if (forceRefresh) {
+    // Do not reuse current or previous cache entries: Update means fetch from server.
+    todo.push(...manifest.files);
+  } else {
+    for (const f of manifest.files) {
+      const key = abs(f.url);
+      const current = await cache.match(key);
+      if (current) {
+        try { loaded += await verifyResponse(current, f.hash); continue; }
+        catch { await cache.delete(key); } // discard a truncated/stale entry instead of declaring offline ready
+      }
+      // Unchanged files (the engine wasm parts, fonts) are copied only after integrity validation.
+      const prev = old.find((o) => o.manifest.files.some((p) => p.url === f.url && p.hash === f.hash));
+      const hit = prev && (await prev.cache.match(key));
+      if (hit) {
+        try {
+          loaded += await verifyResponse(hit, f.hash);
+          await cache.put(key, hit);
+          continue;
+        } catch { /* refetch a damaged entry */ }
+      }
+      todo.push(f);
     }
-    // Unchanged files (the engine wasm parts, fonts) are copied only after integrity validation.
-    const prev = old.find((o) => o.manifest.files.some((p) => p.url === f.url && p.hash === f.hash));
-    const hit = prev && (await prev.cache.match(key));
-    if (hit) {
-      try {
-        loaded += await verifyResponse(hit, f.hash);
-        await cache.put(key, hit);
-        continue;
-      } catch { /* refetch a damaged entry */ }
-    }
-    todo.push(f);
   }
   set({ phase: todo.length ? "downloading" : "checking", loaded, total: manifest.total, version: manifest.version, error: null });
 
@@ -129,14 +143,33 @@ async function run() {
   const onBytes = (n: number) => { loaded += n; set({ loaded }); };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     for (let f = queue.shift(); f && !failure; f = queue.shift()) {
-      try { await fetchInto(cache, f, onBytes); } catch (e) { failure = e; }
+      try { await fetchInto(cache, f, onBytes, forceRefresh ? stagingKey(f.url) : abs(f.url)); } catch (e) { failure = e; }
     }
   }));
 
-  if (failure) { set({ phase: "error", error: navigator.onLine ? "network" : "offline" }); return; }
+  if (failure) {
+    if (forceRefresh) await caches.delete(stagingName);
+    set({ phase: "error", error: navigator.onLine ? "network" : "offline" });
+    return;
+  }
+
+  // Commit a forced update only after every resource was downloaded and verified.
+  const target = forceRefresh ? await caches.open(name) : cache;
+  if (forceRefresh) {
+    for (const f of manifest.files) {
+      const response = await cache.match(stagingKey(f.url));
+      if (!response) {
+        await caches.delete(stagingName);
+        set({ phase: "error", error: "network" });
+        return;
+      }
+      await target.put(abs(f.url), response);
+    }
+    await caches.delete(stagingName);
+  }
 
   // The manifest goes in last: its presence marks this version as complete.
-  await cache.put(abs("precache-manifest.json"), new Response(JSON.stringify(manifest), { headers: { "content-type": "application/json" } }));
+  await target.put(abs("precache-manifest.json"), new Response(JSON.stringify(manifest), { headers: { "content-type": "application/json" } }));
   for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== name) await caches.delete(key);
   set({ phase: "ready", loaded: manifest.total, total: manifest.total, version: manifest.version });
 }
@@ -146,5 +179,16 @@ let running: Promise<void> | null = null;
 export function startOfflineDownload(): Promise<void> {
   if (!offlineSupported()) { set({ phase: "unsupported" }); return Promise.resolve(); }
   running ??= run().catch(() => set({ phase: "error", error: navigator.onLine ? "network" : "offline" })).finally(() => { running = null; });
+  return running;
+}
+
+/** Re-download every app resource from the server, without trusting existing caches. */
+export function updateOfflineResources(): Promise<void> {
+  if (!offlineSupported()) { set({ phase: "unsupported" }); return Promise.resolve(); }
+  if (!navigator.onLine) {
+    set({ phase: "error", error: "offline" });
+    return Promise.resolve();
+  }
+  running ??= run(true).catch(() => set({ phase: "error", error: navigator.onLine ? "network" : "offline" })).finally(() => { running = null; });
   return running;
 }

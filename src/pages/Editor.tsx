@@ -20,7 +20,7 @@ import { DropdownButton, type Menu } from "../components/MenuBar";
 import { TopBar } from "../components/TopBar";
 import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
-import { Button, Logo } from "../components/ui";
+import { Button, BrandNavigation } from "../components/ui";
 import { navigate } from "../router";
 
 const dec = new TextDecoder();
@@ -60,6 +60,7 @@ export default function EditorPage({ id }: { id: string }) {
   const [pinned, setPinned] = useState<string | null>(null);
   const [lastTyp, setLastTyp] = useState(DEFAULT_MAIN_FILE);
   const [engine, setEngine] = useState<"loading" | "ready" | "error">("loading");
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<{ compiling: boolean; ms?: number; failed?: boolean; error?: string }>({ compiling: false });
   const [diags, setDiags] = useState<Diagnostic[]>([]);
@@ -110,6 +111,7 @@ export default function EditorPage({ id }: { id: string }) {
   useEffect(() => {
     let cancelled = false;
     setEngine("loading");
+    setEngineError(null);
     (async () => {
       const p = await getProject(id);
       if (cancelled) return;
@@ -133,7 +135,13 @@ export default function EditorPage({ id }: { id: string }) {
       await ready;
       await client.reset(Object.fromEntries(map));
       if (!cancelled) setEngine("ready");
-    })().catch(() => { if (!cancelled) setEngine("error"); });
+    })().catch((e) => {
+      if (!cancelled) {
+        console.error("Typst engine failed to start:", e);
+        setEngineError(e instanceof Error ? e.message : String(e));
+        setEngine("error");
+      }
+    });
     return () => { cancelled = true; };
   }, [id, retry, pinKey]);
 
@@ -492,7 +500,7 @@ export default function EditorPage({ id }: { id: string }) {
       <TopBar
         compact={mobile}
         menus={menus}
-        leading={<button onClick={() => navigate("/")} title={t("editor.back")} aria-label={t("editor.back")} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-sunken"><Logo size={22} /><ArrowLeft size={14} className="text-muted" /></button>}
+        leading={<BrandNavigation mode="back" onClick={() => navigate("/")} label={t("editor.back")} />}
         center={mobile ? <span className="text-fg">{project?.name}</span> : <>{project?.name} <span className="mx-1">›</span> <span className="text-fg">{active || "—"}</span></>}
         right={<>
           <span className="hidden text-xs text-muted lg:inline" aria-live="polite">
@@ -630,7 +638,9 @@ export default function EditorPage({ id }: { id: string }) {
               {engine !== "ready" && (
                 <div className={`absolute inset-0 flex items-center justify-center bg-sunken/90 p-6 text-center ${mobile ? "" : "top-8"}`}>
                   {engine === "error" ? (
-                    <div><p className="mb-3">{t("editor.status.engineFailed")}</p><Button onClick={() => setRetry((n) => n + 1)}>{t("editor.status.retry")}</Button></div>
+                    <div><p className="mb-1">{t("editor.status.engineFailed")}</p>
+                      {engineError && <p className="mb-3 max-w-md font-mono text-xs text-muted break-words">{engineError}</p>}
+                      <Button onClick={() => setRetry((n) => n + 1)}>{t("editor.status.retry")}</Button></div>
                   ) : (
                     <div className="w-64"><p className="font-medium">{t("editor.status.loadingEngine")}</p>
                       <div className="mt-3 h-1.5 rounded-full bg-line"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.round(progress * 100)}%` }} /></div>

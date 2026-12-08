@@ -25,7 +25,11 @@ export async function readStorageInfo(): Promise<StorageInfo> {
 export async function requestPersistence(): Promise<boolean> {
   const s = navigator.storage;
   if (!s?.persist) throw new Error("unsupported");
-  return s.persist();
+  // persist() is a browser decision, not necessarily a permission prompt.
+  // Verify the resulting state as some browsers may resolve with false.
+  const granted = await s.persist();
+  if (granted) return true;
+  return (await s.persisted?.()) ?? false;
 }
 
 export function formatBytes(n: number): string {
