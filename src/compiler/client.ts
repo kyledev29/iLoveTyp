@@ -32,7 +32,6 @@ export class CompilerClient {
       m.ok ? p.resolve(m.value) : p.reject(new Error(m.error));
     };
     this.worker.onerror = (e) => {
-      console.error("Compiler worker error:", e.message || e);
       const err = new Error(e.message || "Compiler worker crashed");
       for (const p of this.pending.values()) p.reject(err);
       this.pending.clear();

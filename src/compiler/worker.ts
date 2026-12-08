@@ -22,13 +22,7 @@ let wake: (() => void) | null = null;
 const push = (j: Job) => { queue.push(j); wake?.(); };
 
 async function fetchBytes(url: URL, label: string): Promise<Uint8Array> {
-  let res: Response;
-  try {
-    res = await fetch(url);
-  } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e);
-    throw new Error(`Typst engine asset unreachable: ${label} at ${url.href} (${reason})`);
-  }
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`Typst engine asset unavailable: ${label} (HTTP ${res.status})`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.length) throw new Error(`Typst engine asset is empty: ${label}`);
