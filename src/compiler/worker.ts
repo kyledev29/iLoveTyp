@@ -21,16 +21,35 @@ const queue: Job[] = [];
 let wake: (() => void) | null = null;
 const push = (j: Job) => { queue.push(j); wake?.(); };
 
+async function fetchBytes(url: URL, label: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Typst engine asset unavailable: ${label} (HTTP ${res.status})`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!bytes.length) throw new Error(`Typst engine asset is empty: ${label}`);
+  return bytes;
+}
+
 async function loadWasm(baseUrl: string): Promise<Uint8Array> {
   const dir = new URL("wasm/compiler/", baseUrl);
-  const manifest: { size: number; parts: string[] } = await (await fetch(new URL("manifest.json", dir))).json();
+  const manifestBytes = await fetchBytes(new URL("manifest.json", dir), "compiler/manifest.json");
+  let manifest: { size: number; parts: string[] };
+  try { manifest = JSON.parse(new TextDecoder().decode(manifestBytes)); }
+  catch { throw new Error("Typst engine compiler manifest is invalid"); }
+  if (!Number.isSafeInteger(manifest.size) || manifest.size <= 0 || !Array.isArray(manifest.parts) || !manifest.parts.length) {
+    throw new Error("Typst engine compiler manifest is incomplete");
+  }
+
   const out = new Uint8Array(manifest.size);
   let offset = 0;
   for (const [i, name] of manifest.parts.entries()) {
-    const buf = new Uint8Array(await (await fetch(new URL(name, dir))).arrayBuffer());
+    const buf = await fetchBytes(new URL(name, dir), `compiler/${name}`);
+    if (offset + buf.length > out.length) throw new Error(`Typst engine compiler part is oversized: ${name}`);
     out.set(buf, offset);
     offset += buf.length;
     send({ event: "progress", value: (i + 1) / manifest.parts.length });
+  }
+  if (offset !== manifest.size) {
+    throw new Error(`Typst engine compiler is incomplete (${offset}/${manifest.size} bytes)`);
   }
   return out;
 }
@@ -38,7 +57,7 @@ async function loadWasm(baseUrl: string): Promise<Uint8Array> {
 async function init(req: Extract<Request, { type: "init" }>) {
   const [wasm, fonts] = await Promise.all([
     loadWasm(req.baseUrl),
-    Promise.all(req.fonts.map(async (f) => new Uint8Array(await (await fetch(new URL(`fonts/${f}`, req.baseUrl))).arrayBuffer()))),
+    Promise.all(req.fonts.map((f) => fetchBytes(new URL(`fonts/${f}`, req.baseUrl), `fonts/${f}`))),
   ]);
   await compiler.init({
     getModule: () => wasm,

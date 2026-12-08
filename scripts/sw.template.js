@@ -53,9 +53,19 @@ self.addEventListener("fetch", (e) => {
   }
 
   e.respondWith((async () => {
-    const hit = await lookup(req);
-    if (hit) return hit;
-    const res = await fetch(req); // not downloaded yet: use the network and keep a copy
+    // A cache:"reload" request is used by the offline updater to refresh files.
+    // Do not satisfy it from an older version's cache, or stable asset URLs
+    // (notably wasm/compiler/part-XX.bin) can never be updated.
+    if (req.cache !== "reload" && req.cache !== "no-store") {
+      // Engine binaries have stable filenames but may change between app versions.
+      // Serve them only from this build's cache; never mix old wasm/fonts with new JS.
+      const engineAsset = /\/(?:wasm|fonts)\//.test(url.pathname);
+      const hit = engineAsset
+        ? await (await caches.open(CACHE)).match(req, { ignoreVary: true })
+        : await lookup(req);
+      if (hit) return hit;
+    }
+    const res = await fetch(req);
     if (res.ok && res.type === "basic") (await caches.open(CACHE)).put(req, res.clone());
     return res;
   })());

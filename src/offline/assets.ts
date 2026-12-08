@@ -53,6 +53,14 @@ async function previousCaches(current: string) {
   return out;
 }
 
+async function verifyResponse(res: Response, expectedHash: string): Promise<number> {
+  const bytes = await res.clone().arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hash = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+  if (hash !== expectedHash) throw new Error(`Integrity check failed (expected ${expectedHash}, got ${hash})`);
+  return bytes.byteLength;
+}
+
 async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
   const url = abs(f.url);
   // Cloudflare Pages redirects /index.html to /. Fetch the canonical app root,
@@ -68,14 +76,12 @@ async function fetchInto(cache: Cache, f: Entry, onBytes: (n: number) => void) {
       if (f.url === "index.html" && res.redirected) {
         throw new Error(`App shell unexpectedly redirected: ${res.url}`);
       }
-      const reader = res.clone().body?.getReader();
-      const stored = cache.put(url, res);
-      if (reader) for (;;) { const { done, value } = await reader.read(); if (done) break; counted += value.length; onBytes(value.length); }
-      await stored;
-      if (!reader) onBytes(f.size);
+      counted = await verifyResponse(res, f.hash);
+      onBytes(counted);
+      await cache.put(url, res);
       return;
     } catch (e) {
-      onBytes(-counted); // this attempt will be redone from zero
+      if (counted) onBytes(-counted); // this attempt will be redone from zero
       if (attempt >= 2 || !navigator.onLine) throw e;
       await wait(600 * 2 ** attempt);
     }
@@ -98,11 +104,23 @@ async function run() {
   let loaded = 0;
   const todo: Entry[] = [];
   for (const f of manifest.files) {
-    if (await cache.match(abs(f.url))) { loaded += f.size; continue; }
-    // Unchanged files (the 27 MB engine, fonts) are copied from the previous version, not downloaded again.
+    const key = abs(f.url);
+    const current = await cache.match(key);
+    if (current) {
+      try { loaded += await verifyResponse(current, f.hash); continue; }
+      catch { await cache.delete(key); } // discard a truncated/stale entry instead of declaring offline ready
+    }
+    // Unchanged files (the engine wasm parts, fonts) are copied only after integrity validation.
     const prev = old.find((o) => o.manifest.files.some((p) => p.url === f.url && p.hash === f.hash));
-    const hit = prev && (await prev.cache.match(abs(f.url)));
-    if (hit) { await cache.put(abs(f.url), hit); loaded += f.size; } else todo.push(f);
+    const hit = prev && (await prev.cache.match(key));
+    if (hit) {
+      try {
+        loaded += await verifyResponse(hit, f.hash);
+        await cache.put(key, hit);
+        continue;
+      } catch { /* refetch a damaged entry */ }
+    }
+    todo.push(f);
   }
   set({ phase: todo.length ? "downloading" : "checking", loaded, total: manifest.total, version: manifest.version, error: null });
 
