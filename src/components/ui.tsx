@@ -27,27 +27,23 @@ export function Logo({ size = 28 }: { size?: number }) {
 }
 
 
-export function BrandNavigation({ mode, onClick, label }: { mode: "home" | "back"; onClick: () => void; label: string }) {
+
+export function BrandNavigation({ mode, onClick, label }: { mode: "logo" | "back"; onClick?: () => void; label?: string }) {
+  if (mode === "logo") {
+    return <Logo size={22} />;
+  }
+
   return (
     <button
       type="button"
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="flex h-9 w-14 shrink-0 items-center justify-between rounded px-1.5 hover:bg-sunken"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded hover:bg-sunken"
     >
-      <Logo size={22} />
-      {mode === "home" ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-muted">
-          <path d="M3.5 10.5 12 3.5l8.5 7" />
-          <path d="M5.5 9.5V20h13V9.5" />
-          <path d="M9.5 20v-6h5v6" />
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-muted">
-          <path d="m14.5 5-7 7 7 7" />
-        </svg>
-      )}
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-muted">
+        <path d="m14.5 5-7 7 7 7" />
+      </svg>
     </button>
   );
 }
