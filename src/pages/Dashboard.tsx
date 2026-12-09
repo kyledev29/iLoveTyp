@@ -17,7 +17,7 @@ type Modal =
   | { kind: "new-folder" }
   | { kind: "rename"; project: Project }
   | { kind: "delete"; project: Project }
-  | { kind: "settings" }
+  | { kind: "settings"; section?: "about" }
   | null;
 
 export default function Dashboard() {
@@ -77,7 +77,7 @@ export default function Dashboard() {
   const menus: Menu[] = [
     { label: t("app.name"), items: [
       { label: t("dashboard.menu.openSettings"), onClick: () => openModal({ kind: "settings" }) },
-      { label: t("settings.sections.about"), onClick: () => openModal({ kind: "settings" }) },
+      { label: t("settings.sections.about"), onClick: () => openModal({ kind: "settings", section: "about" }) },
     ] },
     { label: t("dashboard.menu.project"), items: [
       { label: t("dashboard.menu.newProject"), onClick: () => openModal({ kind: "new-project" }, t("project.defaultName")) },
@@ -89,14 +89,15 @@ export default function Dashboard() {
       { label: t("dashboard.gridView"), checked: view === "grid", onClick: () => updateSettings({ view: "grid" }) },
       { label: t("dashboard.listView"), checked: view === "list", onClick: () => updateSettings({ view: "list" }) },
       "sep",
-      ...sortOptions.map((o) => ({ label: o.label, checked: sortBy === o.by, onClick: () => updateSettings({ sortBy: o.by }) })),
+      { label: t("dashboard.sortBy"), hint: sortLabel(sortBy), items: [
+        ...sortOptions.map((o) => ({ label: o.label, checked: sortBy === o.by, onClick: () => updateSettings({ sortBy: o.by }) })),
+        "sep",
+        { label: sortBy === "name" ? t("dashboard.sort.az") : t("dashboard.sort.oldest"), checked: sortDir === "asc", onClick: () => updateSettings({ sortDir: "asc" }) },
+        { label: sortBy === "name" ? t("dashboard.sort.za") : t("dashboard.sort.newest"), checked: sortDir === "desc", onClick: () => updateSettings({ sortDir: "desc" }) },
+      ] },
       "sep",
-      { label: sortBy === "name" ? t("dashboard.sort.az") : t("dashboard.sort.oldest"), checked: sortDir === "asc", onClick: () => updateSettings({ sortDir: "asc" }) },
-      { label: sortBy === "name" ? t("dashboard.sort.za") : t("dashboard.sort.newest"), checked: sortDir === "desc", onClick: () => updateSettings({ sortDir: "desc" }) },
-      "sep",
-      ...(["light", "dark", "system"] as Theme[]).map((v) => ({ label: `${t("settings.theme")}: ${t(`settings.themes.${v}`)}`, checked: theme === v, onClick: () => updateSettings({ theme: v }) })),
-      "sep",
-      ...(["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: `${t("settings.layout")}: ${t(`settings.layouts.${v}`)}`, checked: layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) })),
+      { label: t("settings.theme"), hint: t(`settings.themes.${theme}`), items: (["light", "dark", "system"] as Theme[]).map((v) => ({ label: t(`settings.themes.${v}`), checked: theme === v, onClick: () => updateSettings({ theme: v }) })) },
+      { label: t("settings.layout"), hint: t(`settings.layouts.${layoutMode}`), items: (["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: t(`settings.layouts.${v}`), checked: layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) })) },
     ] },
     { label: t("editor.menu.help"), items: [
       { label: t("editor.help.docs"), onClick: () => window.open(APP.typstDocs, "_blank", "noopener") },
@@ -104,7 +105,6 @@ export default function Dashboard() {
       { label: t("settings.source"), onClick: () => window.open(APP.repo, "_blank", "noopener") },
     ] },
   ];
-  void sortLabel;
 
   const railBtn = "flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg";
 
@@ -252,7 +252,7 @@ export default function Dashboard() {
       </main>
 
       </div>
-      {modal?.kind === "settings" && <SettingsDialog onClose={close} />}
+      {modal?.kind === "settings" && <SettingsDialog onClose={close} initial={modal.section} />}
 
       {modal && modal.kind !== "settings" && (
         <Dialog

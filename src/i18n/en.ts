@@ -218,6 +218,7 @@ export const en = {
     edit: { undo: "Undo", redo: "Redo", find: "Find in file", findInProject: "Search in project", goToLine: "Go to line" },
     view: {
       filesPanel: "File panel", searchPanel: "Search panel", outlinePanel: "Outline panel", improvePanel: "Improve panel",
+      panels: "Panels",
       both: "Show both panels", editorOnly: "Only show editor", previewOnly: "Only show preview",
       wrap: "Wrap lines", zoomIn: "Zoom in", zoomOut: "Zoom out",
     },

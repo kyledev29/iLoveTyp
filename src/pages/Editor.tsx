@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { undo, redo } from "@codemirror/commands";
 import { gotoLine as cmGotoLine, openSearchPanel } from "@codemirror/search";
-import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, HelpCircle, Heading, Italic, List, ListOrdered, ListTree, Minus, Monitor, Pencil, Pin, Play, Plus, Search, Settings, Sigma, Smartphone, Underline, X } from "lucide-react";
+import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, HelpCircle, Heading, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Settings, Sigma, Underline, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { APP } from "../app-info";
 import { updateSettings, useIsDark, useIsMobile, useSettings, type LayoutMode } from "../storage/settings";
@@ -407,7 +407,7 @@ export default function EditorPage({ id }: { id: string }) {
     }
     setPanel(panel === p ? null : p);
   };
-  const layoutItems: Menu["items"] = (["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: `${t("settings.layout")}: ${t(`settings.layouts.${v}`)}`, checked: settings.layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) }));
+  const layoutItems: Menu["items"] = (["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: t(`settings.layouts.${v}`), checked: settings.layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) }));
 
   /* ---------- menus ---------- */
   const exportItems: Menu["items"] = [
@@ -426,7 +426,8 @@ export default function EditorPage({ id }: { id: string }) {
       { label: t("editor.file.upload"), onClick: () => requestUpload("") },
       { label: t("editor.file.rename"), disabled: !active, onClick: () => askPrompt(t("editor.file.renamePrompt"), active, (v) => void move(active, v.trim().replace(/^\/+/, ""))) },
       { label: t("editor.file.delete"), disabled: !active, onClick: () => askDelete(active, "file") },
-      "sep", { label: t("editor.file.save"), shortcut: "Ctrl-S", onClick: () => void saveNow() }, "sep", ...exportItems,
+      "sep", { label: t("editor.file.save"), shortcut: "Ctrl-S", onClick: () => void saveNow() }, "sep",
+      { label: t("editor.file.export"), items: exportItems },
     ] },
     { label: t("editor.menu.edit"), items: [
       { label: t("editor.edit.undo"), shortcut: "Ctrl-Z", onClick: () => { const v = view(); if (v) undo(v); } },
@@ -437,10 +438,12 @@ export default function EditorPage({ id }: { id: string }) {
       { label: t("editor.edit.goToLine"), shortcut: "Ctrl-G", onClick: () => { const v = view(); if (v) cmGotoLine(v); } },
     ] },
     { label: t("editor.menu.view"), items: [
-      { label: t("editor.view.filesPanel"), checked: panel === "files", onClick: () => togglePanel("files") },
-      { label: t("editor.view.searchPanel"), checked: panel === "search", onClick: () => togglePanel("search") },
-      { label: t("editor.view.outlinePanel"), checked: panel === "outline", onClick: () => togglePanel("outline") },
-      { label: t("editor.view.improvePanel"), checked: panel === "improve", onClick: () => togglePanel("improve") },
+      { label: t("editor.view.panels"), items: [
+        { label: t("editor.view.filesPanel"), checked: panel === "files", onClick: () => togglePanel("files") },
+        { label: t("editor.view.searchPanel"), checked: panel === "search", onClick: () => togglePanel("search") },
+        { label: t("editor.view.outlinePanel"), checked: panel === "outline", onClick: () => togglePanel("outline") },
+        { label: t("editor.view.improvePanel"), checked: panel === "improve", onClick: () => togglePanel("improve") },
+      ] },
       "sep",
       ...(mobile ? [
         { label: t("mobile.showEditor"), checked: mview === "editor", onClick: () => setMview("editor") },
@@ -450,10 +453,13 @@ export default function EditorPage({ id }: { id: string }) {
         { label: t("editor.view.previewOnly"), checked: layout === "preview", onClick: () => setLayout("preview") },
         { label: t("editor.view.both"), checked: layout === "both", onClick: () => setLayout("both") },
       ] as Menu["items"]),
-      "sep", ...layoutItems, "sep",
+      "sep",
+      { label: t("settings.layout"), hint: t(`settings.layouts.${settings.layoutMode}`), items: layoutItems },
+      "sep",
       { label: t("editor.view.zoomIn"), onClick: () => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2))) },
       { label: t("editor.view.zoomOut"), onClick: () => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2))) },
-      "sep", ...presentItems,
+      "sep",
+      { label: t("present.button"), items: presentItems },
     ] },
     { label: t("editor.menu.help"), items: [
       { label: t("editor.help.docs"), onClick: () => window.open(APP.typstDocs, "_blank", "noopener") },
@@ -587,7 +593,6 @@ export default function EditorPage({ id }: { id: string }) {
               {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={16} />)}
               {tool(t("editor.toolbar.code"), () => view() && wrapSelection(view()!, "`"), <Code size={16} />)}
               {tool(t("editor.toolbar.reference"), () => view() && insertAtCursor(view()!, "@"), <AtSign size={16} />)}
-              <div className="ml-auto"><DropdownButton compact label={t("settings.layout")} icon={settings.layoutMode === "mobile" ? <Smartphone size={15} /> : <Monitor size={15} />} items={layoutItems} /></div>
             </div>
           )}
 

@@ -1,17 +1,57 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Menu as MenuIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Menu as MenuIcon } from "lucide-react";
 
 export type MenuItem =
   | "sep"
-  | { label: string; shortcut?: string; checked?: boolean; disabled?: boolean; onClick: () => void };
+  | { label: string; shortcut?: string; checked?: boolean; disabled?: boolean; onClick: () => void }
+  /** A group of items: a fly-out on desktop, an inline accordion in the mobile menu. `hint` shows the current value. */
+  | { label: string; hint?: string; items: MenuItem[] };
 export interface Menu { label: string; items: MenuItem[] }
 
-export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => void }) {
+function SubMenu({ item, onPick, inline }: { item: Extract<MenuItem, { items: MenuItem[] }>; onPick: () => void; inline?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const btn = (
+    <button
+      role="menuitem"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={() => setOpen(inline ? !open : true)}
+      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-sunken ${open ? "bg-sunken" : ""}`}
+    >
+      <span className="w-4 shrink-0" />
+      <span className="flex-1 whitespace-nowrap">{item.label}</span>
+      {item.hint && <span className="pl-4 text-xs text-muted">{item.hint}</span>}
+      <ChevronRight size={14} className={`shrink-0 text-muted ${inline && open ? "rotate-90" : ""}`} />
+    </button>
+  );
+  if (inline) {
+    return (
+      <>
+        {btn}
+        {open && <div role="menu" className="bg-sunken/50 pl-4"><MenuList items={item.items} onPick={onPick} inline /></div>}
+      </>
+    );
+  }
+  return (
+    <div className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      {btn}
+      {open && (
+        <div role="menu" className="absolute left-full top-0 z-50 -mt-1 min-w-48 rounded-md border border-line bg-surface py-1 shadow-lg">
+          <MenuList items={item.items} onPick={onPick} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MenuList({ items, onPick, inline }: { items: MenuItem[]; onPick: () => void; inline?: boolean }) {
   return (
     <>
       {items.map((it, j) =>
         it === "sep" ? (
           <div key={j} className="my-1 border-t border-line" role="separator" />
+        ) : "items" in it ? (
+          <SubMenu key={j} item={it} onPick={onPick} inline={inline} />
         ) : (
           <button
             key={j}
@@ -58,7 +98,7 @@ export function MenuBar({ menus }: { menus: Menu[] }) {
             aria-expanded={open === i}
             onClick={() => setOpen(open === i ? null : i)}
             onMouseEnter={() => open !== null && setOpen(i)}
-            className={`rounded px-2.5 py-1.5 ${open === i ? "bg-sunken text-fg" : "text-muted hover:text-fg"}`}
+            className={`rounded px-2.5 py-1.5 font-medium ${open === i ? "bg-sunken text-fg" : "text-muted hover:text-fg"}`}
           >
             {m.label}
           </button>
@@ -88,7 +128,7 @@ export function MobileMenu({ menus, label }: { menus: Menu[]; label: string }) {
             <div key={m.label} role="group" aria-label={m.label}>
               {i > 0 && <div className="my-1 border-t border-line" />}
               <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
-              <MenuList items={m.items} onPick={() => setOpen(false)} />
+              <MenuList items={m.items} onPick={() => setOpen(false)} inline />
             </div>
           ))}
         </div>
