@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Package, Search, Settings } from "lucide-react";
+import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, Layers, LayoutGrid, List, Package, Search } from "lucide-react";
 import { useI18n } from "../i18n";
 import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
 import { navigate } from "../router";
 import { Badge, Button, BrandNavigation } from "../components/ui";
 import { TopBar } from "../components/TopBar";
+import { AppRail, RailButton } from "../components/AppRail";
 import type { Menu } from "../components/MenuBar";
 import { APP } from "../app-info";
 import { Dialog } from "../components/Dialog";
@@ -79,12 +80,16 @@ export default function Dashboard() {
       { label: t("dashboard.menu.openSettings"), onClick: () => openModal({ kind: "settings" }) },
       { label: t("settings.sections.about"), onClick: () => openModal({ kind: "settings", section: "about" }) },
     ] },
+    { label: t("store.title"), items: [
+      { label: t("store.nav.discover"), onClick: () => navigate("/packages") },
+      { label: t("store.nav.installed"), onClick: () => navigate("/packages/installed") },
+      { label: t("dashboard.fromTemplate"), onClick: () => navigate("/packages/browse?kind=template") },
+    ] },
     { label: t("dashboard.menu.project"), items: [
       { label: t("dashboard.menu.newProject"), onClick: () => openModal({ kind: "new-project" }, t("project.defaultName")) },
       { label: t("dashboard.menu.newFolder"), onClick: () => openModal({ kind: "new-folder" }, t("project.defaultFolderName")) },
       "sep",
       { label: t("dashboard.menu.import"), disabled: true, onClick: () => undefined },
-      { label: t("nav.packages"), onClick: () => navigate("/packages") },
     ] },
     { label: t("editor.menu.view"), items: [
       { label: t("dashboard.gridView"), checked: view === "grid", onClick: () => updateSettings({ view: "grid" }) },
@@ -107,28 +112,13 @@ export default function Dashboard() {
     ] },
   ];
 
-  const railBtn = "flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg";
-
   return (
     <div className="flex h-full flex-col">
-      <TopBar compact={mobile} menus={menus} railWidth={mobile ? "w-12" : "w-16"} leading={<BrandNavigation mode="logo" />} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
+      <TopBar compact={mobile} menus={menus} leading={<BrandNavigation mode="logo" />} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
       <div className="flex min-h-0 flex-1">
-      <nav className={`${mobile ? "hidden" : "flex"} w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3`} aria-label="Main">
-        <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
-          <FilePlus2 size={20} />
-        </button>
-        <button className={railBtn} aria-label={t("nav.packages")} title={t("nav.packages")} onClick={() => navigate("/packages")}>
-          <Package size={20} />
-        </button>
-        <div className="mt-auto flex flex-col gap-2">
-          <button className={railBtn} aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal({ kind: "settings" })}>
-            <Settings size={20} />
-          </button>
-          <a className={railBtn} aria-label={t("nav.help")} title={t("nav.help")} href={APP.typstDocs} target="_blank" rel="noreferrer">
-            <HelpCircle size={20} />
-          </a>
-        </div>
-      </nav>
+      <AppRail current="projects" hidden={mobile} onSettings={() => openModal({ kind: "settings" })} tools={
+        <RailButton label={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}><FilePlus2 size={19} /></RailButton>
+      } />
 
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className={`mx-auto max-w-6xl ${mobile ? "px-4 py-4" : "px-6 py-6"}`}>
@@ -158,15 +148,24 @@ export default function Dashboard() {
               </span>
             </button>
             <button
-              disabled
-              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left opacity-60 ${mobile ? "w-full" : "w-72"}`}
+              onClick={() => navigate("/packages/browse?kind=template")}
+              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent ${mobile ? "w-full" : "w-72"}`}
             >
-              <Layers size={20} className="text-muted" />
+              <Layers size={20} className="text-accent" />
               <span className="flex-1">
                 <span className="block text-sm font-semibold">{t("dashboard.fromTemplate")}</span>
                 <span className="block text-xs text-muted">{t("dashboard.fromTemplateHint")}</span>
               </span>
-              <Badge>{t("common.soon")}</Badge>
+            </button>
+            <button
+              onClick={() => navigate("/packages")}
+              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent ${mobile ? "w-full" : "w-72"}`}
+            >
+              <Package size={20} className="text-accent" />
+              <span className="flex-1">
+                <span className="block text-sm font-semibold">{t("store.title")}</span>
+                <span className="block text-xs text-muted">{t("dashboard.packagesHint")}</span>
+              </span>
             </button>
           </div>
 

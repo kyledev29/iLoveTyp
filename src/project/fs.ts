@@ -9,6 +9,8 @@ $ sum_(k=1)^n k = (n(n+1)) / 2 $
 `;
 
 export const DEFAULT_MAIN_FILE = "main.typ";
+/** localStorage key holding the file a project's preview is pinned to (also set when a template starts elsewhere than main.typ). */
+export const pinStorageKey = (projectId: string) => `ilovetyp.pin.${projectId}`;
 const TEXT_EXT = /\.(typ|txt|md|bib|yml|yaml|json|csv|toml|xml|svg|tsv|html|css|js)$/i;
 export const isTextFile = (p: string) => TEXT_EXT.test(p);
 export const isImageFile = (p: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p);

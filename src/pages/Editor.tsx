@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { undo, redo } from "@codemirror/commands";
 import { gotoLine as cmGotoLine, openSearchPanel } from "@codemirror/search";
-import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, HelpCircle, Heading, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Settings, Sigma, Underline, X } from "lucide-react";
+import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, Heading, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Sigma, Underline, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { APP } from "../app-info";
 import { updateSettings, useIsDark, useIsMobile, useSettings, type LayoutMode } from "../storage/settings";
 import { getProject, touchProject, type Project } from "../storage/db";
-import { DEFAULT_MAIN_FILE, createDir, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
+import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
 import { getCompiler } from "../compiler/client";
 import type { Diagnostic, FileData, MissingPackageInfo } from "../compiler/protocol";
 import { artifactToSvg, PreviewController } from "../preview/controller";
@@ -18,6 +18,7 @@ import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
 import { ProblemsPanel, SearchPanel } from "../editor/panels";
 import { DropdownButton, type Menu } from "../components/MenuBar";
 import { TopBar } from "../components/TopBar";
+import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
@@ -99,7 +100,7 @@ export default function EditorPage({ id }: { id: string }) {
   const settingsRef = useRef(settings); settingsRef.current = settings;
   const mobileRef = useRef(mobile); mobileRef.current = mobile;
   useEffect(() => { if (mview !== "sidebar") lastMain.current = mview; }, [mview]);
-  const pinKey = `ilovetyp.pin.${id}`;
+  const pinKey = pinStorageKey(id);
 
   const refreshTree = useCallback(async () => {
     const tree = await listTree(id);
@@ -124,9 +125,10 @@ export default function EditorPage({ id }: { id: string }) {
       }
       if (cancelled) return;
       contents.current = map;
-      const first = tree.files.find((f) => f.path === DEFAULT_MAIN_FILE)?.path ?? tree.files.find((f) => f.path.endsWith(".typ"))?.path ?? "";
       let pin: string | null = null;
       try { const v = localStorage.getItem(pinKey); if (v && map.has(v)) pin = v; } catch { /* ignore */ }
+      // A pinned entry file (a template whose entrypoint is not main.typ) opens first.
+      const first = pin ?? tree.files.find((f) => f.path === DEFAULT_MAIN_FILE)?.path ?? tree.files.find((f) => f.path.endsWith(".typ"))?.path ?? "";
       setFiles(tree.files); setDirs(tree.dirs); setPinned(pin);
       setLastTyp(first); setTabs(first ? [first] : []); setActive(first); setProject(p);
 
@@ -509,7 +511,7 @@ export default function EditorPage({ id }: { id: string }) {
         leading={<BrandNavigation mode="back" onClick={() => navigate("/")} label={t("editor.back")} />}
         center={mobile ? <span className="text-fg">{project?.name}</span> : <>{project?.name} <span className="mx-1">›</span> <span className="text-fg">{active || "—"}</span></>}
         right={<>
-          <span className="hidden text-xs text-muted lg:inline" aria-live="polite">
+          <span className="hidden min-w-36 text-right text-xs tabular-nums text-muted lg:inline-block" aria-live="polite">
             {status.compiling ? t("editor.status.compiling") : status.failed ? t("editor.status.failed") : status.ms !== undefined ? t("editor.status.compiled", { ms: status.ms }) : ""}
           </span>
           <DropdownButton compact={mobile} label={t("present.button")} icon={<Play size={14} />} items={presentItems} onMain={() => present("current")} mainLabel={t("present.fromCurrent")} />
@@ -518,16 +520,12 @@ export default function EditorPage({ id }: { id: string }) {
       />
 
       <div className="flex min-h-0 flex-1">
-        <nav className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2" aria-label="Panels">
+        <AppRail current="editor" onSettings={() => setDlg({ kind: "settings" })} tools={<>
           {rail("files", t("editor.panels.files"), <FolderTree size={19} />)}
           {rail("search", t("editor.panels.search"), <Search size={19} />)}
           {rail("outline", t("editor.panels.outline"), <ListTree size={19} />)}
           {rail("improve", t("editor.panels.improve"), <Bug size={19} />, errorCount + missing.length)}
-          <div className="mt-auto flex flex-col gap-1">
-            <button title={t("nav.settings")} aria-label={t("nav.settings")} onClick={() => setDlg({ kind: "settings" })} className="flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg"><Settings size={19} /></button>
-            <a title={t("nav.help")} aria-label={t("nav.help")} href={APP.typstDocs} target="_blank" rel="noreferrer" className="flex size-10 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg"><HelpCircle size={19} /></a>
-          </div>
-        </nav>
+        </>} />
 
         {sidebarOpen && (
           <aside aria-label="Sidebar" className={`border-line bg-surface ${mobile ? "flex min-w-0 flex-1 flex-col" : "w-64 shrink-0 border-r"}`}>

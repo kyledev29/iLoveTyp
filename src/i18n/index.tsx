@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { en, type Messages } from "./en";
-import { vi } from "./vi";
 import { updateSettings, useSettings } from "../storage/settings";
 
 type Paths<T> = {
@@ -10,15 +9,13 @@ type Paths<T> = {
 export type MessageKey = Paths<Messages>;
 export type Vars = Record<string, string | number>;
 
-/** Add a locale here (and a matching file) to support another language.
- *  Locales may be partial: missing keys fall back to English. */
-export const locales: Record<string, { label: string; messages: Partial<Messages> }> = {
+/** Add a locale here (and a matching file) to support another language. */
+export const locales: Record<string, { label: string; messages: Messages }> = {
   en: { label: "English", messages: en },
-  vi: { label: "Tiếng Việt", messages: vi },
 };
 export const DEFAULT_LOCALE = "en";
 
-function lookup(messages: Partial<Messages> | undefined, key: string): string | undefined {
+function lookup(messages: Messages, key: string): string | undefined {
   let cur: unknown = messages;
   for (const part of key.split(".")) {
     if (typeof cur !== "object" || cur === null) return undefined;

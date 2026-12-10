@@ -140,9 +140,12 @@ function StorageUsage({ onClose }: { onClose: () => void }) {
       </Row>
       <Row title={t("settings.storageProjects")} hint={t("settings.storageProjectsHint")}><span className="text-sm tabular-nums">{projects}</span></Row>
       <Row title={t("settings.storagePackages")} hint={t("settings.storagePackagesHint", { size: formatBytes(size) })}>
-        <Button disabled={!pkgs.length} onClick={async () => { for (const p of pkgs) await removePackage(p.spec); refresh(); }}>
-          {t("settings.clearPackages", { count: pkgs.length })}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => { onClose(); navigate("/packages/installed"); }}>{t("settings.managePackages")}</Button>
+          <Button disabled={!pkgs.length} onClick={async () => { for (const p of pkgs) await removePackage(p.spec); refresh(); }}>
+            {t("settings.clearPackages", { count: pkgs.length })}
+          </Button>
+        </div>
       </Row>
       <Row title={t("settings.backup")} hint={t("settings.backupHint")}><Button disabled>{t("common.soon")}</Button></Row>
     </>

@@ -4,78 +4,80 @@ export interface PkgSpec {
   name: string;
   version: string;
 }
+/** "manual": the person installed it. "auto": the editor downloaded it because a document imports it. */
+export type PkgOrigin = "manual" | "auto";
 export interface PkgRecord {
   key: string;
   spec: PkgSpec;
   data: Uint8Array; // .tar.gz exactly as published
   size: number;
   installedAt: number;
+  /** Missing on records written by older versions: those count as "auto". */
+  origin?: PkgOrigin;
+  /** Packages this one imports. Missing until first computed. */
+  deps?: PkgSpec[];
 }
 
 export const specKey = (s: PkgSpec) => `@${s.namespace}/${s.name}:${s.version}`;
 
-export interface PkgMeta {
-  key: string;
-  spec: PkgSpec;
-  size: number;
-  installedAt: number;
-}
-
 let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open("ilovetyp-packages", 2);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("tars")) db.createObjectStore("tars", { keyPath: "key" });
-      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
-    };
+    const req = indexedDB.open("ilovetyp-packages", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("tars", { keyPath: "key" });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => { dbp = null; reject(req.error); };
   });
   return dbp;
 }
-async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = "tars"): Promise<T> {
+async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const r = fn(db.transaction(store, mode).objectStore(store));
+    const r = fn(db.transaction("tars", mode).objectStore("tars"));
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
-async function runBoth(mode: IDBTransactionMode, fn: (s: IDBObjectStore, meta: IDBObjectStore) => void): Promise<void> {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(["tars", "meta"], mode);
-    fn(tx.objectStore("tars"), tx.objectStore("meta"));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
+
+/* ---- change notifications: the compiler worker downloads packages too, so the UI must hear about it ---- */
+const listeners = new Set<() => void>();
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ilovetyp-packages") : null;
+channel?.addEventListener("message", () => listeners.forEach((f) => f()));
+function notify() {
+  listeners.forEach((f) => f());
+  channel?.postMessage("changed");
+}
+/** Calls `cb` whenever the store changes, in this thread or in another one. Returns an unsubscribe function. */
+export function onPackagesChanged(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
 }
 
 export const getPackage = (spec: PkgSpec) => run<PkgRecord | undefined>("readonly", (s) => s.get(specKey(spec)));
 export const listPackages = () => run<PkgRecord[]>("readonly", (s) => s.getAll());
-/** Lightweight listing without tarball bytes (for the installed-packages manager). */
-export const listPackageMeta = () => run<PkgMeta[]>("readonly", (s) => s.getAll(), "meta");
-export const removePackage = (spec: PkgSpec) =>
-  runBoth("readwrite", (s, meta) => { s.delete(specKey(spec)); meta.delete(specKey(spec)); });
-export const putPackage = (spec: PkgSpec, data: Uint8Array) => {
-  const key = specKey(spec);
-  return runBoth("readwrite", (s, meta) => {
-    s.put({ key, spec, data, size: data.byteLength, installedAt: Date.now() } satisfies PkgRecord);
-    meta.put({ key, spec, size: data.byteLength, installedAt: Date.now() } satisfies PkgMeta);
-  });
-};
-/** Repair legacy installs that predate the meta store. */
-export async function backfillMeta(): Promise<void> {
-  const metas = await run<PkgMeta[]>("readonly", (s) => s.getAll(), "meta");
-  const have = new Set(metas.map((m) => m.key));
-  const all = await listPackages();
-  const missing = all.filter((p) => !have.has(p.key));
-  if (!missing.length) return;
-  await runBoth("readwrite", (_s, meta) => {
-    for (const p of missing)
-      meta.put({ key: p.key, spec: p.spec, size: p.size, installedAt: p.installedAt } satisfies PkgMeta);
-  });
+export type PkgMeta = Omit<PkgRecord, "data">;
+export async function removePackage(spec: PkgSpec) {
+  await run("readwrite", (s) => s.delete(specKey(spec)));
+  notify();
+}
+
+export interface PutOptions { origin?: PkgOrigin; deps?: PkgSpec[] }
+export async function putPackage(spec: PkgSpec, data: Uint8Array, opts: PutOptions = {}) {
+  const prev = await getPackage(spec);
+  // Never downgrade a package the person installed on purpose.
+  const origin: PkgOrigin = prev?.origin === "manual" ? "manual" : opts.origin ?? "auto";
+  const record: PkgRecord = {
+    key: specKey(spec), spec, data, size: data.byteLength,
+    installedAt: prev?.installedAt ?? Date.now(), origin, deps: opts.deps ?? prev?.deps,
+  };
+  await run("readwrite", (s) => s.put(record));
+  notify();
+}
+
+/** Updates metadata of a stored package without touching its archive. */
+export async function patchPackage(spec: PkgSpec, patch: Partial<Pick<PkgRecord, "origin" | "deps">>) {
+  const prev = await getPackage(spec);
+  if (!prev) return;
+  await run("readwrite", (s) => s.put({ ...prev, ...patch }));
+  notify();
 }

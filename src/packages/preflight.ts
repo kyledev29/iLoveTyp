@@ -1,22 +1,10 @@
 import type { PackageRegistry, PackageResolveContext, PackageSpec } from "@myriaddreamin/typst.ts/internal.types";
 import { MemoryAccessModel } from "@myriaddreamin/typst.ts/fs/memory";
-import { getPackage, putPackage, specKey, type PkgSpec } from "./store";
-import { gunzip, untar } from "./tar";
+import { getPackage, patchPackage, putPackage, specKey, type PkgSpec } from "./store";
+import { importsInside, scanImports } from "./deps";
+import { downloadTarball } from "./download";
 
-const IMPORT_RE = /"@([a-z0-9_-]+)\/([a-z0-9_-]+):(\d+\.\d+\.\d+)"/gi;
-
-export function scanImports(src: string): PkgSpec[] {
-  const out: PkgSpec[] = [];
-  for (const m of src.matchAll(IMPORT_RE)) out.push({ namespace: m[1], name: m[2], version: m[3] });
-  return out;
-}
-
-async function importsInside(tar: Uint8Array): Promise<PkgSpec[]> {
-  const out: PkgSpec[] = [];
-  const dec = new TextDecoder();
-  for (const f of untar(await gunzip(tar))) if (f.path.endsWith(".typ")) out.push(...scanImports(dec.decode(f.data)));
-  return out;
-}
+export { scanImports };
 
 /** Synchronous registry backed by tarballs that were loaded ahead of compilation. */
 export class OfflineRegistry implements PackageRegistry {
@@ -72,23 +60,28 @@ export async function ensurePackages(sources: string[], registry: OfflineRegistr
 
     if (registry.has(spec)) { queue.push(...(registry.deps.get(key) ?? [])); continue; }
 
-    let data: Uint8Array | undefined = (await getPackage(spec))?.data;
+    const stored = await getPackage(spec);
+    let data = stored?.data;
+    let fresh = false;
     if (!data) {
       if (spec.namespace !== "preview") { result.missing.push({ spec, reason: "not-installed" }); continue; }
       if (!navigator.onLine) { result.missing.push({ spec, reason: "offline" }); continue; }
       try {
-        const res = await fetch(`https://packages.typst.org/preview/${spec.name}-${spec.version}.tar.gz`);
-        if (!res.ok) throw new Error(String(res.status));
-        data = new Uint8Array(await res.arrayBuffer());
-        await putPackage(spec, data);
-        result.downloaded.push(spec);
+        data = await downloadTarball(spec);
+        fresh = true;
       } catch {
         result.missing.push({ spec, reason: "download-failed" });
         continue;
       }
     }
-    let deps: PkgSpec[] = [];
-    try { deps = await importsInside(data); } catch { /* corrupt archive: typst reports it */ }
+    let deps: PkgSpec[] = stored?.deps ?? [];
+    let known = !!stored?.deps;
+    if (!known) {
+      try { deps = await importsInside(data); known = true; } catch { /* corrupt archive: typst reports it */ }
+    }
+    // Packages fetched here because a document imports them are "auto": cached, not installed by the person.
+    if (fresh) { await putPackage(spec, data, { origin: "auto", deps: known ? deps : undefined }); result.downloaded.push(spec); }
+    else if (stored && known && !stored.deps) await patchPackage(spec, { deps });
     registry.add(spec, data, deps);
     queue.push(...deps);
   }
