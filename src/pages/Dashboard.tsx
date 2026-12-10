@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Search, Settings } from "lucide-react";
+import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, HelpCircle, Layers, LayoutGrid, List, Package, Search, Settings } from "lucide-react";
 import { useI18n } from "../i18n";
 import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
@@ -84,6 +84,7 @@ export default function Dashboard() {
       { label: t("dashboard.menu.newFolder"), onClick: () => openModal({ kind: "new-folder" }, t("project.defaultFolderName")) },
       "sep",
       { label: t("dashboard.menu.import"), disabled: true, onClick: () => undefined },
+      { label: t("nav.packages"), onClick: () => navigate("/packages") },
     ] },
     { label: t("editor.menu.view"), items: [
       { label: t("dashboard.gridView"), checked: view === "grid", onClick: () => updateSettings({ view: "grid" }) },
@@ -115,6 +116,9 @@ export default function Dashboard() {
       <nav className={`${mobile ? "hidden" : "flex"} w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-surface py-3`} aria-label="Main">
         <button className={railBtn} aria-label={t("nav.newProject")} title={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}>
           <FilePlus2 size={20} />
+        </button>
+        <button className={railBtn} aria-label={t("nav.packages")} title={t("nav.packages")} onClick={() => navigate("/packages")}>
+          <Package size={20} />
         </button>
         <div className="mt-auto flex flex-col gap-2">
           <button className={railBtn} aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal({ kind: "settings" })}>

@@ -55,3 +55,20 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -
 html[data-layout="mobile"] input:not([type="range"]):not([type="checkbox"]):not([type="color"]):not([type="file"]),
 html[data-layout="mobile"] select { font-size: 16px; }
 html[data-layout="mobile"] { -webkit-tap-highlight-color: transparent; }
+
+/* Package Center: hero banner anchored on the accent colour, blended towards violet
+   as a nod to the typst universe look. Decorative blurred shapes sit behind content. */
+.pkg-hero {
+  background: linear-gradient(115deg,
+    color-mix(in oklab, var(--accent) 88%, black) 0%,
+    color-mix(in oklab, var(--accent) 55%, #6d28d9) 55%,
+    #6d28d9 100%);
+}
+.pkg-hero .pkg-shape {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(2px);
+  background: rgb(255 255 255 / 0.14);
+  pointer-events: none;
+}
+.pkg-hero ::placeholder { color: rgb(255 255 255 / 0.75); }

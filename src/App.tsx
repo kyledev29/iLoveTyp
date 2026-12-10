@@ -5,6 +5,8 @@ import { startOfflineDownload } from "./offline/assets";
 import Setup from "./pages/Setup";
 import Dashboard from "./pages/Dashboard";
 import Editor from "./pages/Editor";
+import PackageManager from "./pkgmgr/PackageManager";
+import PackageDetail from "./pkgmgr/PackageDetail";
 
 export default function App() {
   const { setupDone } = useSettings();
@@ -18,6 +20,9 @@ export default function App() {
 
   const m = route.match(/^\/project\/([\w-]+)$/);
   if (m) return <Editor key={m[1]} id={m[1]} />;
+  const pkg = route.match(/^\/packages\/([\w-]+)(?:\/([\w.]+))?$/);
+  if (pkg) return <PackageDetail key={pkg[1]} name={pkg[1]} version={pkg[2]} />;
+  if (route === "/packages") return <PackageManager />;
   // First visit: always show the setup wizard until it is completed.
   // #/setup?update=1 is the repair screen behind Settings → Update.
   if (!setupDone || route.startsWith("/setup")) {
