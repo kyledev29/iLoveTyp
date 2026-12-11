@@ -23,6 +23,7 @@
     "@myriaddreamin/typst-ts-renderer": "^0.8.0-rc4",
     "@myriaddreamin/typst-ts-web-compiler": "^0.8.0-rc4",
     "@myriaddreamin/typst.ts": "^0.8.0-rc4",
+    "@zip.js/zip.js": "^2.25.1",
     "codemirror": "^6.0.2",
     "codemirror-lang-typst": "^0.6.0",
     "dompurify": "^3.5.1",
