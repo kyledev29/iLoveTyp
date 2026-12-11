@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FolderOpen, HelpCircle, Package, Settings } from "lucide-react";
+import { HelpCircle, LayoutDashboard, Package, Settings } from "lucide-react";
 import { useI18n } from "../i18n";
 import { navigate } from "../router";
 import { APP } from "../app-info";
@@ -28,7 +28,7 @@ export function AppRail({ current, tools, onSettings, hidden }: { current: "proj
   const { t } = useI18n();
   return (
     <nav className={`${hidden ? "hidden" : "flex"} ${RAIL_WIDTH} shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2`} aria-label="Main">
-      <RailButton label={t("nav.home")} active={current === "projects"} onClick={() => navigate("/")}><FolderOpen size={19} /></RailButton>
+      <RailButton label={t("nav.home")} active={current === "projects"} onClick={() => navigate("/")}><LayoutDashboard size={19} /></RailButton>
       <RailButton label={t("nav.packages")} active={current === "packages"} onClick={() => navigate("/packages")}><Package size={19} /></RailButton>
       {tools && <div className="my-1 h-px w-6 bg-line" role="separator" />}
       {tools}
