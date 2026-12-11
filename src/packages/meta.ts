@@ -4,13 +4,6 @@ import {
 } from "lucide-react";
 import type { CatalogEntry } from "./catalog";
 
-/** A stable hue (0-359) for a package, used to colour its icon tile. */
-export function hueOf(name: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0) % 360;
-}
-
 export interface CategoryMeta { label: string; blurb: string; icon: LucideIcon }
 /** Categories used by the Typst package registry. Unknown ones still work: they get a generated label and a tag icon. */
 export const CATEGORIES: Record<string, CategoryMeta> = {

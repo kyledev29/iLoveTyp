@@ -67,11 +67,18 @@ async function fromArchive(spec: PkgSpec, tpl: TemplateInfo, onProgress?: Templa
  */
 export async function createProjectFromTemplate(spec: PkgSpec, tpl: TemplateInfo, projectName: string, onProgress?: TemplateProgress): Promise<string> {
   let files: TFile[];
-  try {
-    files = await fromGitHub(spec, tpl, onProgress);
-  } catch (github) {
+  // A template that was installed lives on this device: use it first, so creating a project works offline and is instant.
+  const local = await getPackage(spec).catch(() => undefined);
+  if (local) {
     try { files = await fromArchive(spec, tpl, onProgress); }
-    catch { throw github; } // the first error is the one worth showing
+    catch { files = await fromGitHub(spec, tpl, onProgress); }
+  } else {
+    try {
+      files = await fromGitHub(spec, tpl, onProgress);
+    } catch (github) {
+      try { files = await fromArchive(spec, tpl, onProgress); }
+      catch { throw github; } // the first error is the one worth showing
+    }
   }
   if (!files.some((f) => f.path === tpl.entrypoint)) throw new Error(`The entry file ${tpl.entrypoint} is missing from the template`);
 

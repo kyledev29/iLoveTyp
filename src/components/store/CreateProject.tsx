@@ -4,7 +4,8 @@ import { Loader2 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { navigate } from "../../router";
 import type { CatalogEntry } from "../../packages/catalog";
-import { useOnline } from "../../packages/manager";
+import { useInstalled, useOnline } from "../../packages/manager";
+import { specKey } from "../../packages/store";
 import { createProjectFromTemplate } from "../../packages/template";
 import { Dialog } from "../Dialog";
 import { Button } from "../ui";
@@ -55,11 +56,15 @@ function CreateProjectDialog({ entry, onClose }: { entry: CatalogEntry; onClose:
 export function CreateProjectButton({ entry, size = "md", disabled, className = "" }: { entry: CatalogEntry; size?: "sm" | "md"; disabled?: boolean; className?: string }) {
   const { t } = useI18n();
   const online = useOnline();
+  const { index } = useInstalled();
   const [open, setOpen] = useState(false);
   if (!entry.template) return null;
+  // An installed template is on this device, so it can be used without a connection.
+  const onDevice = index.has(specKey({ namespace: "preview", name: entry.name, version: entry.version }));
+  const blocked = disabled ?? (!online && !onDevice);
   return (
     <>
-      <Button variant="primary" disabled={disabled ?? !online} title={!online ? t("store.offlineHint") : undefined} className={`${size === "sm" ? "!px-3 !py-1.5" : ""} ${className}`} onClick={() => setOpen(true)}>
+      <Button variant="primary" disabled={blocked} title={blocked ? t("store.offlineHint") : undefined} className={`${size === "sm" ? "!px-3 !py-1.5" : ""} ${className}`} onClick={() => setOpen(true)}>
         {t("store.action.createProject")}
       </Button>
       {/* Portal: the dialog must not sit inside a card's stacking context. */}

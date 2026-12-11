@@ -57,10 +57,15 @@ html[data-layout="mobile"] select { font-size: 16px; }
 html[data-layout="mobile"] { -webkit-tap-highlight-color: transparent; }
 
 /* ---- Package manager ---- */
-.pkg-tile { background: linear-gradient(135deg, hsl(var(--h) 80% 91%), hsl(calc(var(--h) + 38) 85% 83%)); color: hsl(var(--h) 55% 27%); }
-.dark .pkg-tile { background: linear-gradient(135deg, hsl(var(--h) 38% 26%), hsl(calc(var(--h) + 38) 42% 19%)); color: hsl(var(--h) 75% 80%); }
-.pkg-hero { background: linear-gradient(120deg, hsl(var(--h) 85% 92%) 0%, hsl(calc(var(--h) + 38) 90% 86%) 100%); color: hsl(var(--h) 55% 18%); }
-.dark .pkg-hero { background: linear-gradient(120deg, hsl(var(--h) 36% 20%) 0%, hsl(calc(var(--h) + 38) 40% 14%) 100%); color: hsl(var(--h) 60% 90%); }
+/* Tiles and the hero banner are tinted from the accent colour, so they follow the Accent setting and light/dark mode. */
+.pkg-tile {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), color-mix(in srgb, var(--accent) 30%, var(--surface)));
+  color: color-mix(in srgb, var(--accent) 82%, var(--fg));
+}
+.pkg-hero {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 16%, var(--surface)) 0%, color-mix(in srgb, var(--accent) 34%, var(--surface)) 100%);
+  color: var(--fg);
+}
 
 /* README / documentation text */
 .md { font-size: 0.9375rem; line-height: 1.65; overflow-wrap: anywhere; }

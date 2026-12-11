@@ -115,7 +115,7 @@ export default function Detail({ catalog, name, version }: { catalog: CatalogSta
                 <span className="inline-flex items-center gap-1.5 px-1 text-sm font-medium text-accent"><Check size={16} />{t("store.action.installed")}</span>
                 <Button onClick={() => setRemoving(true)}><Trash2 size={15} />{t("store.action.remove")}</Button>
               </>
-            ) : <InstallButton name={name} version={shown} />}
+            ) : <InstallButton name={name} version={shown} secondary={!!entry.template} />}
             <CopyButton text={importLine(entry)} label={t("store.action.copyImport")} copiedLabel={t("store.action.copied")} />
           </div>
           {task?.phase === "error" && <p role="alert" className="mt-3 text-sm text-danger">{task.error}</p>}

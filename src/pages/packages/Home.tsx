@@ -4,10 +4,9 @@ import { useI18n } from "../../i18n";
 import { navigate } from "../../router";
 import type { CatalogState } from "../../packages/catalog";
 import { importLine } from "../../packages/manager";
-import { categoryMeta, featuredOfTheDay, formatAgo, HOME_SECTIONS, hueOf, rank } from "../../packages/meta";
+import { categoryMeta, featuredOfTheDay, formatAgo, HOME_SECTIONS, rank } from "../../packages/meta";
 import { CopyButton, gridCls, InstallButton, PackageCard, Section, shelfCls, TemplateCard } from "../../components/store/parts";
 import { pkgHref, pkgPath } from "./routes";
-import type { CSSProperties } from "react";
 
 export default function Home({ catalog }: { catalog: CatalogState }) {
   const { t, locale } = useI18n();
@@ -29,7 +28,7 @@ export default function Home({ catalog }: { catalog: CatalogState }) {
   return (
     <div>
       {featured && (
-        <section className="pkg-hero overflow-hidden rounded-2xl p-6 md:p-9" style={{ "--h": hueOf(featured.name) } as CSSProperties} aria-label={t("store.home.featured")}>
+        <section className="pkg-hero overflow-hidden rounded-2xl p-6 md:p-9" aria-label={t("store.home.featured")}>
           <div className="grid gap-7 md:grid-cols-[1.15fr_1fr] md:items-center">
             <div className="min-w-0">
               <p className="text-sm opacity-75">{t("store.home.featured")}</p>
@@ -99,7 +98,7 @@ export default function Home({ catalog }: { catalog: CatalogState }) {
             const m = categoryMeta(id);
             return (
               <a key={id} href={pkgHref("/browse", { cat: id })} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 hover:border-accent">
-                <span className="pkg-tile flex size-10 shrink-0 items-center justify-center rounded-lg" style={{ "--h": hueOf(id) } as CSSProperties}><m.icon size={19} strokeWidth={1.7} /></span>
+                <span className="pkg-tile flex size-10 shrink-0 items-center justify-center rounded-lg"><m.icon size={19} strokeWidth={1.7} /></span>
                 <span className="min-w-0"><span className="block truncate text-sm font-medium">{m.label}</span><span className="block text-xs text-muted">{t("store.home.count", { count: n })}</span></span>
               </a>
             );

@@ -180,7 +180,7 @@ export const en = {
     },
     search: { placeholder: "Search {count} packages and templates", label: "Search packages and templates" },
     action: {
-      install: "Install", installing: "Installing…", installed: "Installed", remove: "Remove", update: "Update to {version}",
+      install: "Install", installOfflineHint: "Save this template on your device so you can use it offline", installing: "Installing…", installed: "Installed", remove: "Remove", update: "Update to {version}",
       retry: "Retry", offline: "Offline", createProject: "Create project", copyImport: "Copy import", copied: "Copied", keep: "Keep",
     },
     home: {

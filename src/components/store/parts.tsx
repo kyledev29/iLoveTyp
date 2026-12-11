@@ -3,7 +3,7 @@ import { Check, Copy, Layers, Loader2, Package, WifiOff } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { thumbnailUrl, type CatalogEntry } from "../../packages/catalog";
 import { dismissTask, installPackage, useInstalled, useOnline, useTask } from "../../packages/manager";
-import { formatAgo, hueOf } from "../../packages/meta";
+import { formatAgo } from "../../packages/meta";
 import { specKey } from "../../packages/store";
 import { Button } from "../ui";
 import { CreateProjectButton } from "./CreateProject";
@@ -20,14 +20,14 @@ export function PackageIcon({ entry, size = 48 }: { entry: Pick<CatalogEntry, "n
   }
   const Icon = entry.kind === "template" ? Layers : Package;
   return (
-    <span aria-hidden="true" style={{ ...box, "--h": hueOf(entry.name) } as CSSProperties} className="pkg-tile flex shrink-0 items-center justify-center rounded-lg">
+    <span aria-hidden="true" style={box} className="pkg-tile flex shrink-0 items-center justify-center rounded-lg">
       <Icon size={Math.round(size * 0.48)} strokeWidth={1.6} />
     </span>
   );
 }
 
 /* -------------------------------- install button -------------------------------- */
-export function InstallButton({ name, version, size = "md", className = "" }: { name: string; version: string; size?: "sm" | "md"; className?: string }) {
+export function InstallButton({ name, version, size = "md", className = "", secondary = false }: { name: string; version: string; size?: "sm" | "md"; className?: string; /** Quieter style, for when another primary action sits beside it (templates). */ secondary?: boolean }) {
   const { t } = useI18n();
   const spec = { namespace: "preview", name, version };
   const { index } = useInstalled();
@@ -48,7 +48,7 @@ export function InstallButton({ name, version, size = "md", className = "" }: { 
   }
   // A cached package is already on this device: keeping it works offline too.
   if (!rec && !online) return <Button disabled title={t("store.offlineHint")} className={`${pad} ${className}`}><WifiOff size={15} />{t("store.action.offline")}</Button>;
-  return <Button variant="primary" className={`${pad} ${className}`} onClick={() => void installPackage(spec).catch(() => undefined)}>{t("store.action.install")}</Button>;
+  return <Button variant={secondary ? "secondary" : "primary"} title={secondary ? t("store.action.installOfflineHint") : undefined} className={`${pad} ${className}`} onClick={() => void installPackage(spec).catch(() => undefined)}>{t("store.action.install")}</Button>;
 }
 
 /* -------------------------------- cards -------------------------------- */
@@ -69,7 +69,10 @@ export function PackageCard({ entry }: { entry: CatalogEntry }) {
         <p className="mt-0.5 line-clamp-2 min-h-[2.5rem] text-sm leading-5 text-muted">{entry.description}</p>
         <div className="relative z-10 mt-2 flex items-center justify-between gap-2">
           <span className="truncate text-xs text-muted">{formatAgo(entry.updatedAt, locale)}</span>
-          {entry.template ? <CreateProjectButton entry={entry} size="sm" /> : <InstallButton name={entry.name} version={entry.version} size="sm" />}
+          <span className="flex shrink-0 items-center gap-1.5">
+            {entry.template && <CreateProjectButton entry={entry} size="sm" />}
+            <InstallButton name={entry.name} version={entry.version} size="sm" secondary={!!entry.template} />
+          </span>
         </div>
       </div>
     </article>
@@ -92,6 +95,7 @@ export function TemplateCard({ entry }: { entry: CatalogEntry }) {
           {have && <Check size={14} className="shrink-0 text-accent" aria-label={t("store.action.installed")} />}
         </h3>
         <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-muted">{entry.description}</p>
+        {!have && <div className="relative z-10 mt-2.5"><InstallButton name={entry.name} version={entry.version} size="sm" secondary /></div>}
       </div>
     </article>
   );
@@ -101,7 +105,7 @@ function TemplateThumb({ entry }: { entry: CatalogEntry }) {
   const [failed, setFailed] = useState(false);
   const thumb = thumbnailUrl(entry);
   if (!thumb || failed) {
-    return <div className="pkg-tile flex h-full items-center justify-center" style={{ "--h": hueOf(entry.name) } as CSSProperties}><Layers size={36} strokeWidth={1.4} /></div>;
+    return <div className="pkg-tile flex h-full items-center justify-center"><Layers size={36} strokeWidth={1.4} /></div>;
   }
   return <img src={thumb} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full bg-white object-cover object-top" />;
 }
