@@ -9,7 +9,7 @@ import { getProject, touchProject, type Project } from "../storage/db";
 import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
 import { getCompiler } from "../compiler/client";
 import type { Diagnostic, FileData, MissingPackageInfo } from "../compiler/protocol";
-import { artifactToSvg, PreviewController } from "../preview/controller";
+import { PreviewController } from "../preview/controller";
 import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { gotoLine, insertAtCursor, toggleLinePrefix, wrapSelection } from "../editor/commands";
@@ -20,6 +20,9 @@ import { DropdownButton, type Menu } from "../components/MenuBar";
 import { TopBar } from "../components/TopBar";
 import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
+import { ExportDialog } from "../components/ExportDialog";
+import { downloadBlob as download } from "../lib/download";
+import { exportPdf as exportPdfFile } from "../project/exporter";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
 import { navigate } from "../router";
@@ -34,18 +37,11 @@ const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 const under = (path: string, root: string) => path === root || path.startsWith(root + "/");
 
-function download(blob: Blob, name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
 type Dlg =
   | { kind: "prompt"; title: string; initial: string; onSubmit: (v: string) => void }
   | { kind: "confirm"; title: string; body: string; onOk: () => void }
   | { kind: "settings" }
+  | { kind: "export"; pages: number; current: number }
   | null;
 
 export default function EditorPage({ id }: { id: string }) {
@@ -337,33 +333,13 @@ export default function EditorPage({ id }: { id: string }) {
   /* ---------- export + present ---------- */
   const fail = (e: unknown) => setNotice(t("editor.status.exportFailed", { message: e instanceof Error ? e.message : String(e) }));
   const baseName = project?.name ?? "document";
+  /** Ctrl+Shift+S: straight to PDF. The Export dialog offers every format. */
   const exportPdf = async () => {
-    try { await flush(); download(new Blob([(await getCompiler().client.pdf(previewMain)) as BlobPart], { type: "application/pdf" }), `${baseName}.pdf`); } catch (e) { fail(e); }
+    try { await flush(); await exportPdfFile(previewMain, baseName); } catch (e) { fail(e); }
   };
-  const exportSvg = async () => {
-    try { await flush(); download(new Blob([await artifactToSvg(await getCompiler().client.vector(previewMain))], { type: "image/svg+xml" }), `${baseName}.svg`); } catch (e) { fail(e); }
-  };
-  const exportPng = async () => {
-    try {
-      await flush();
-      const svg = await artifactToSvg(await getCompiler().client.vector(previewMain));
-      const head = /<svg[^>]*>/.exec(svg)?.[0] ?? "";
-      const w = parseFloat(/\swidth="([\d.]+)/.exec(head)?.[1] ?? "0"), h = parseFloat(/\sheight="([\d.]+)/.exec(head)?.[1] ?? "0");
-      if (!w || !h) throw new Error("empty document");
-      // The invisible text layer (foreignObject) taints the canvas and the embedded script is not valid XML.
-      let clean = svg.replace(/<foreignObject[\s\S]*?<\/foreignObject>|<script[\s\S]*?<\/script>/g, "");
-      if (!/xmlns=/.test(head)) clean = clean.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
-      if (!/xmlns:xlink=/.test(head)) clean = clean.replace("<svg", '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
-      const url = URL.createObjectURL(new Blob([clean], { type: "image/svg+xml" }));
-      const img = new Image();
-      await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("render")); img.src = url; });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(w * 2); canvas.height = Math.round(h * 2);
-      const g = canvas.getContext("2d")!;
-      g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      canvas.toBlob((b) => b && download(b, `${baseName}.png`), "image/png");
-    } catch (e) { fail(e); }
+  const openExport = () => {
+    const c = ctrl.current;
+    setDlg({ kind: "export", pages: c?.pages.length ?? 0, current: c && scroller.current ? c.currentPage(scroller.current) : 0 });
   };
 
   const present = (from: "current" | "start") => {
@@ -412,11 +388,6 @@ export default function EditorPage({ id }: { id: string }) {
   const layoutItems: Menu["items"] = (["auto", "desktop", "mobile"] as LayoutMode[]).map((v) => ({ label: t(`settings.layouts.${v}`), checked: settings.layoutMode === v, onClick: () => updateSettings({ layoutMode: v }) }));
 
   /* ---------- menus ---------- */
-  const exportItems: Menu["items"] = [
-    { label: t("editor.file.exportPdf"), shortcut: "Shift-Ctrl-S", onClick: () => void exportPdf() },
-    { label: t("editor.file.exportSvg"), onClick: () => void exportSvg() },
-    { label: t("editor.file.exportPng"), onClick: () => void exportPng() },
-  ];
   const presentItems: Menu["items"] = [
     { label: t("present.fromCurrent"), onClick: () => present("current") },
     { label: t("present.fromStart"), onClick: () => present("start") },
@@ -429,7 +400,7 @@ export default function EditorPage({ id }: { id: string }) {
       { label: t("editor.file.rename"), disabled: !active, onClick: () => askPrompt(t("editor.file.renamePrompt"), active, (v) => void move(active, v.trim().replace(/^\/+/, ""))) },
       { label: t("editor.file.delete"), disabled: !active, onClick: () => askDelete(active, "file") },
       "sep", { label: t("editor.file.save"), shortcut: "Ctrl-S", onClick: () => void saveNow() }, "sep",
-      { label: t("editor.file.export"), items: exportItems },
+      { label: t("editor.file.exportMenu"), onClick: openExport },
     ] },
     { label: t("editor.menu.edit"), items: [
       { label: t("editor.edit.undo"), shortcut: "Ctrl-Z", onClick: () => { const v = view(); if (v) undo(v); } },
@@ -515,7 +486,10 @@ export default function EditorPage({ id }: { id: string }) {
             {status.compiling ? t("editor.status.compiling") : status.failed ? t("editor.status.failed") : status.ms !== undefined ? t("editor.status.compiled", { ms: status.ms }) : ""}
           </span>
           <DropdownButton compact={mobile} label={t("present.button")} icon={<Play size={14} />} items={presentItems} onMain={() => present("current")} mainLabel={t("present.fromCurrent")} />
-          <DropdownButton compact={mobile} label={t("editor.file.export")} icon={<Download size={14} />} items={exportItems} />
+          <button onClick={openExport} aria-label={t("editor.file.export")} title={t("editor.file.exportMenu")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm font-medium hover:bg-sunken">
+            <Download size={14} />{!mobile && <span>{t("editor.file.export")}</span>}
+          </button>
         </>}
       />
 
@@ -665,6 +639,9 @@ export default function EditorPage({ id }: { id: string }) {
         <Dialog title={dlg.title} onClose={() => setDlg(null)} footer={<><Button variant="ghost" onClick={() => setDlg(null)}>{t("common.cancel")}</Button><Button variant="danger" onClick={() => { dlg.onOk(); setDlg(null); }}>{t("common.delete")}</Button></>}>
           <p className="text-sm text-muted">{dlg.body}</p>
         </Dialog>
+      )}
+      {dlg?.kind === "export" && (
+        <ExportDialog projectId={id} baseName={baseName} main={previewMain} pageCount={dlg.pages} currentPage={dlg.current} flush={flush} onClose={() => setDlg(null)} />
       )}
       {dlg?.kind === "prompt" && <PromptDialog {...dlg} onClose={() => setDlg(null)} />}
     </div>

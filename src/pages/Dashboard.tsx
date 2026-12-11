@@ -12,6 +12,8 @@ import { APP } from "../app-info";
 import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { FolderCard, ProjectCard } from "../components/ProjectCard";
+import { downloadBlob, safeFileName } from "../lib/download";
+import { projectZip } from "../project/archive";
 
 type Modal =
   | { kind: "new-project" }
@@ -30,6 +32,13 @@ export default function Dashboard() {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [name, setName] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const downloadProject = async (p: Project) => {
+    setNotice("");
+    try { downloadBlob(await projectZip(p.id), `${safeFileName(p.name)}.zip`); }
+    catch (e) { setNotice(t("project.downloadFailed", { message: e instanceof Error ? e.message : String(e) })); }
+  };
 
   const folder = folders.find((f) => f.id === folderId) ?? null;
   const q = query.trim().toLowerCase();
@@ -218,6 +227,7 @@ export default function Dashboard() {
 
           <section className="mt-5" aria-live="polite">
             {error && <p role="alert" className="text-sm text-danger">{t("dashboard.loadError")}</p>}
+            {notice && <p role="alert" className="text-sm text-danger">{notice} <button className="underline" onClick={() => setNotice("")}>{t("common.close")}</button></p>}
             {isEmpty && (
               <div className="rounded-lg border border-dashed border-line px-6 py-14 text-center">
                 <p className="font-medium">{t("dashboard.emptyTitle")}</p>
@@ -244,6 +254,7 @@ export default function Dashboard() {
                   view={view}
                   compact={mobile}
                   onOpen={() => navigate(`/project/${p.id}`)}
+                  onDownload={() => void downloadProject(p)}
                   onDuplicate={async () => { await duplicateProject(p, `${p.name} (${t("project.copySuffix")})`); await refresh(); }}
                   onRename={() => openModal({ kind: "rename", project: p }, p.name)}
                   onDelete={() => openModal({ kind: "delete", project: p })}

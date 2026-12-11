@@ -32,6 +32,7 @@ function projectHue(id: string, accent: string) {
 
 interface Actions {
   onOpen: () => void;
+  onDownload: () => void;
   onDuplicate: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -58,7 +59,7 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
   const tools = (
     <>
       <Tool label={t("project.open")} onClick={a.onOpen}><Play size={16} /></Tool>
-      <Tool label={t("project.download")} disabled><Download size={16} /></Tool>
+      <Tool label={t("project.download")} onClick={a.onDownload}><Download size={16} /></Tool>
       <Tool label={t("project.duplicate")} onClick={a.onDuplicate}><Copy size={16} /></Tool>
       <Tool label={t("common.rename")} onClick={a.onRename}><Pencil size={16} /></Tool>
       <Tool label={t("common.delete")} onClick={a.onDelete}><Trash2 size={16} /></Tool>

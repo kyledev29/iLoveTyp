@@ -5,7 +5,9 @@ import { navigate } from "../router";
 import { APP } from "../app-info";
 import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
 import { listPackages, removePackage, type PkgRecord } from "../packages/store";
-import { listProjects } from "../storage/db";
+import { listFolders, listProjects } from "../storage/db";
+import { backupZip } from "../project/archive";
+import { downloadBlob } from "../lib/download";
 import { useOfflineStatus } from "../offline/assets";
 import { formatBytes } from "../storage/persistence";
 import { Dialog } from "./Dialog";
@@ -147,8 +149,38 @@ function StorageUsage({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
       </Row>
-      <Row title={t("settings.backup")} hint={t("settings.backupHint")}><Button disabled>{t("common.soon")}</Button></Row>
+      <BackupRow />
     </>
+  );
+}
+
+/** "Download my data": every project, arranged like the dashboard, in one ZIP. */
+function BackupRow() {
+  const { t } = useI18n();
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [message, setMessage] = useState("");
+  const busy = progress !== null;
+  const run = async () => {
+    setMessage("");
+    try {
+      const [projects, folders] = await Promise.all([listProjects(), listFolders()]);
+      if (!projects.length) { setMessage(t("settings.backupEmpty")); return; }
+      setProgress({ done: 0, total: projects.length });
+      const blob = await backupZip(projects, folders, (done, total) => setProgress({ done, total }));
+      downloadBlob(blob, `${APP.name}-backup-${new Date().toISOString().slice(0, 10)}.zip`);
+      setMessage(t("settings.backupDone", { count: projects.length }));
+    } catch (e) {
+      setMessage(t("settings.backupFailed", { message: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setProgress(null);
+    }
+  };
+  return (
+    <Row title={t("settings.backup")} hint={message || t("settings.backupHint")}>
+      <Button disabled={busy} onClick={() => void run()}>
+        {progress ? t("settings.backupBusy", { done: progress.done, total: progress.total }) : t("settings.backupAction")}
+      </Button>
+    </Row>
   );
 }
 
