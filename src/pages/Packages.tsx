@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpCircle, Compass, HardDrive, LayoutGrid, Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useIsMobile } from "../storage/settings";
-import { navigate } from "../router";
+import { leavePackages } from "../router";
 import { APP } from "../app-info";
 import { useCatalog } from "../packages/catalog";
 import { useInstalled } from "../packages/manager";
@@ -67,7 +67,7 @@ export default function Packages({ route }: { route: string }) {
     { label: t("store.title"), items: [
       { label: t("store.menu.refresh"), onClick: catalog.reload },
       "sep",
-      { label: t("store.menu.back"), onClick: () => navigate("/") },
+      { label: t("store.menu.back"), onClick: leavePackages },
     ] },
     { label: t("editor.menu.help"), items: [
       { label: t("editor.help.docs"), onClick: () => window.open(APP.typstDocs, "_blank", "noopener") },
@@ -96,7 +96,7 @@ export default function Packages({ route }: { route: string }) {
   return (
     <div className="flex h-full flex-col">
       <TopBar compact={mobile} menus={menus}
-        leading={<BrandNavigation mode="back" label={t("store.menu.back")} onClick={() => navigate("/")} />}
+        leading={<BrandNavigation mode="back" label={t("store.menu.back")} onClick={leavePackages} />}
         center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("store.title")}</span></>}
         right={<Badge>{t("app.unofficial")}</Badge>} />
       {mobile && <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-2 py-1.5" aria-label={t("store.title")}>{nav}</nav>}

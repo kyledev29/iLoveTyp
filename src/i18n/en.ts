@@ -164,7 +164,7 @@ export const en = {
     title: "Packages",
     offlineHint: "You are offline. Connect to the internet to download it.",
     nav: { discover: "Discover", browse: "Browse all", installed: "Installed", updates: "Updates", categories: "Categories" },
-    menu: { refresh: "Refresh catalog", back: "Back to projects", universe: "Typst Universe (online)" },
+    menu: { refresh: "Refresh catalog", back: "Back", universe: "Typst Universe (online)" },
     kind: { package: "Package", template: "Template", templatesSuffix: "templates" },
     catalog: {
       updated: "Catalog updated {when}",

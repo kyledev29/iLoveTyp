@@ -21,17 +21,17 @@ export function RailButton({ label, active, badge, onClick, children }: { label:
 }
 
 /**
- * Left rail shared by the dashboard, the editor and the package manager: page tools on top,
- * then Projects and Packages, then Settings and Help at the bottom.
+ * Left rail shared by the dashboard, the editor and the package manager: Projects and Packages are pinned at the top on every page,
+ * the current page's own tools come right below them, and Settings and Help are pinned at the bottom.
  */
 export function AppRail({ current, tools, onSettings, hidden }: { current: "projects" | "packages" | "editor"; tools?: ReactNode; onSettings: () => void; hidden?: boolean }) {
   const { t } = useI18n();
   return (
     <nav className={`${hidden ? "hidden" : "flex"} ${RAIL_WIDTH} shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2`} aria-label="Main">
-      {tools}
-      {tools && <div className="my-1 h-px w-6 bg-line" role="separator" />}
       <RailButton label={t("nav.home")} active={current === "projects"} onClick={() => navigate("/")}><FolderOpen size={19} /></RailButton>
       <RailButton label={t("nav.packages")} active={current === "packages"} onClick={() => navigate("/packages")}><Package size={19} /></RailButton>
+      {tools && <div className="my-1 h-px w-6 bg-line" role="separator" />}
+      {tools}
       <div className="mt-auto flex flex-col gap-1">
         <RailButton label={t("nav.settings")} onClick={onSettings}><Settings size={19} /></RailButton>
         <a title={t("nav.help")} aria-label={t("nav.help")} href={APP.typstDocs} target="_blank" rel="noreferrer" className={`${btn} ${idle}`}><HelpCircle size={19} /></a>

@@ -70,8 +70,8 @@ export function PackageCard({ entry }: { entry: CatalogEntry }) {
         <div className="relative z-10 mt-2 flex items-center justify-between gap-2">
           <span className="truncate text-xs text-muted">{formatAgo(entry.updatedAt, locale)}</span>
           <span className="flex shrink-0 items-center gap-1.5">
-            {entry.template && <CreateProjectButton entry={entry} size="sm" />}
             <InstallButton name={entry.name} version={entry.version} size="sm" secondary={!!entry.template} />
+            {entry.template && <CreateProjectButton entry={entry} size="sm" />}
           </span>
         </div>
       </div>

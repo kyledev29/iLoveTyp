@@ -109,13 +109,13 @@ export default function Detail({ catalog, name, version }: { catalog: CatalogSta
           </div>
           {entry.description && <p className="mt-1.5 max-w-2xl text-base text-muted">{entry.description}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <CreateProjectButton entry={entry} disabled={!rec && !online} />
             {rec && isManual(rec) ? (
               <>
                 <span className="inline-flex items-center gap-1.5 px-1 text-sm font-medium text-accent"><Check size={16} />{t("store.action.installed")}</span>
                 <Button onClick={() => setRemoving(true)}><Trash2 size={15} />{t("store.action.remove")}</Button>
               </>
             ) : <InstallButton name={name} version={shown} secondary={!!entry.template} />}
+            <CreateProjectButton entry={entry} disabled={!rec && !online} />
             <CopyButton text={importLine(entry)} label={t("store.action.copyImport")} copiedLabel={t("store.action.copied")} />
           </div>
           {task?.phase === "error" && <p role="alert" className="mt-3 text-sm text-danger">{task.error}</p>}
