@@ -101,7 +101,7 @@ export default function Packages({ route }: { route: string }) {
         right={<Badge>{t("app.unofficial")}</Badge>} />
       {mobile && <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-2 py-1.5" aria-label={t("store.title")}>{nav}</nav>}
       <div className="flex min-h-0 flex-1">
-        <AppRail current="packages" hidden={mobile} onSettings={() => setSettingsOpen(true)} />
+        <AppRail current="packages" onSettings={() => setSettingsOpen(true)} />
         {!mobile && (
           <aside className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-surface p-3" aria-label={t("store.title")}>
             {nav}

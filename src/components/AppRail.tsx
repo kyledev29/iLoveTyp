@@ -21,13 +21,13 @@ export function RailButton({ label, active, badge, onClick, children }: { label:
 }
 
 /**
- * Left rail shared by the dashboard, the editor and the package manager: Projects and Packages are pinned at the top on every page,
+ * Left rail shared by the dashboard, the editor and the package manager (shown on phones too, so every page can reach the others): Projects and Packages are pinned at the top on every page,
  * the current page's own tools come right below them, and Settings and Help are pinned at the bottom.
  */
-export function AppRail({ current, tools, onSettings, hidden }: { current: "projects" | "packages" | "editor"; tools?: ReactNode; onSettings: () => void; hidden?: boolean }) {
+export function AppRail({ current, tools, onSettings }: { current: "projects" | "packages" | "editor"; tools?: ReactNode; onSettings: () => void }) {
   const { t } = useI18n();
   return (
-    <nav className={`${hidden ? "hidden" : "flex"} ${RAIL_WIDTH} shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2`} aria-label="Main">
+    <nav className={`flex ${RAIL_WIDTH} shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-2`} aria-label="Main">
       <RailButton label={t("nav.home")} active={current === "projects"} onClick={() => navigate("/")}><LayoutDashboard size={19} /></RailButton>
       <RailButton label={t("nav.packages")} active={current === "packages"} onClick={() => navigate("/packages")}><Package size={19} /></RailButton>
       {tools && <div className="my-1 h-px w-6 bg-line" role="separator" />}

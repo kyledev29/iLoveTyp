@@ -100,7 +100,7 @@ export default function Detail({ catalog, name, version }: { catalog: CatalogSta
       </nav>
 
       <header className="flex flex-wrap items-start gap-5">
-        <PackageIcon entry={entry} size={96} />
+        <PackageIcon entry={entry} size={128} />
         <div className="min-w-0 flex-1 basis-72">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="break-words text-3xl font-bold tracking-tight">{name}</h1>

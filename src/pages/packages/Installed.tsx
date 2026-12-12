@@ -106,7 +106,7 @@ export default function Installed({ catalog, params }: { catalog: CatalogState; 
             const olderThanInstalled = records.some((o) => o.spec.name === r.spec.name && cmpVersion(o.spec.version, r.spec.version) > 0);
             return (
               <li key={r.key} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
-                <PackageIcon entry={{ name: r.spec.name, version: r.spec.version, thumbnail: entry && entry.version === r.spec.version ? entry.thumbnail : null, kind: entry?.kind ?? "package" }} size={48} />
+                <PackageIcon entry={{ name: r.spec.name, version: r.spec.version, thumbnail: entry && entry.version === r.spec.version ? entry.thumbnail : null, kind: entry?.kind ?? "package" }} size={64} />
                 <div className="min-w-0 flex-1 basis-60">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <a href={pkgHref(`/p/${r.spec.name}/${r.spec.version}`)} className="text-[15px] font-semibold hover:underline">{r.spec.name}</a>

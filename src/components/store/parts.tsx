@@ -15,13 +15,16 @@ export function PackageIcon({ entry, size = 48 }: { entry: Pick<CatalogEntry, "n
   const [failed, setFailed] = useState(false);
   const thumb = thumbnailUrl(entry);
   const box = { width: size, height: size } as CSSProperties;
+  // Thumbnails and plain tiles share one square box, so cards line up whichever kind a package has. Large boxes get rounder corners
+  // and a proportionally smaller glyph, so a bare tile does not look heavy next to a thumbnail.
+  const corners = size >= 72 ? "rounded-xl" : "rounded-lg";
   if (thumb && !failed) {
-    return <img src={thumb} alt="" loading="lazy" onError={() => setFailed(true)} style={box} className="shrink-0 rounded-lg border border-line bg-white object-cover object-top" />;
+    return <img src={thumb} alt="" loading="lazy" onError={() => setFailed(true)} style={box} className={`shrink-0 border border-line bg-white object-cover object-top ${corners}`} />;
   }
   const Icon = entry.kind === "template" ? Layers : Package;
   return (
-    <span aria-hidden="true" style={box} className="pkg-tile flex shrink-0 items-center justify-center rounded-lg">
-      <Icon size={Math.round(size * 0.48)} strokeWidth={1.6} />
+    <span aria-hidden="true" style={box} className={`pkg-tile flex shrink-0 items-center justify-center ${corners}`}>
+      <Icon size={Math.round(size * (size >= 96 ? 0.38 : 0.44))} strokeWidth={1.5} />
     </span>
   );
 }
@@ -60,7 +63,7 @@ export function PackageCard({ entry }: { entry: CatalogEntry }) {
   const { locale } = useI18n();
   return (
     <article className={`${card} flex items-start gap-3.5 p-3.5`}>
-      <PackageIcon entry={entry} size={52} />
+      <PackageIcon entry={entry} size={72} />
       <div className="min-w-0 flex-1">
         <h3 className="flex items-baseline gap-2">
           <a href={pkgHref(`/p/${entry.name}`)} className={`truncate text-[15px] font-semibold ${stretched}`}>{entry.name}</a>

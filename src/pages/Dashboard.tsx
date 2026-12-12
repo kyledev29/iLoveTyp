@@ -125,7 +125,7 @@ export default function Dashboard() {
     <div className="flex h-full flex-col">
       <TopBar compact={mobile} menus={menus} leading={<BrandNavigation mode="logo" />} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
       <div className="flex min-h-0 flex-1">
-      <AppRail current="projects" hidden={mobile} onSettings={() => openModal({ kind: "settings" })} tools={
+      <AppRail current="projects" onSettings={() => openModal({ kind: "settings" })} tools={
         <RailButton label={t("nav.newProject")} onClick={() => openModal({ kind: "new-project" }, t("project.defaultName"))}><FilePlus2 size={19} /></RailButton>
       } />
 
