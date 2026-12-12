@@ -1,11 +1,13 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
-import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
+import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { tags as t } from "@lezer/highlight";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
+import { langOf, loadLanguage } from "./languages";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -29,6 +31,25 @@ const theme = EditorView.theme({
   ".cm-diag-warning": { textDecoration: "underline wavy #d99a00", textUnderlineOffset: "3px" },
   ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--accent) 30%, transparent)" },
 });
+
+/** Colours for the non-Typst languages, in a light and a dark palette (Typst brings its own look). */
+const palette = (c: { kw: string; str: string; num: string; com: string; prop: string; tag: string; def: string; link: string }) => HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: c.kw },
+  { tag: [t.string, t.special(t.string), t.regexp, t.inserted], color: c.str },
+  { tag: [t.number, t.bool, t.null, t.atom, t.constant(t.name)], color: c.num },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: c.com, fontStyle: "italic" },
+  { tag: [t.propertyName, t.attributeName, t.labelName], color: c.prop },
+  { tag: [t.tagName, t.typeName, t.className, t.namespace], color: c.tag },
+  { tag: [t.definition(t.variableName), t.function(t.variableName), t.function(t.propertyName)], color: c.def },
+  { tag: [t.operator, t.punctuation, t.separator, t.bracket, t.angleBracket], color: "var(--muted)" },
+  { tag: [t.heading, t.strong], fontWeight: "bold" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: [t.link, t.url], color: c.link, textDecoration: "underline" },
+  { tag: [t.processingInstruction, t.meta], color: c.com },
+  { tag: t.invalid, color: "var(--danger)" },
+]);
+const lightColors = palette({ kw: "#8250df", str: "#0a7d34", num: "#b35900", com: "#6e7781", prop: "#0550ae", tag: "#116329", def: "#953800", link: "#0969da" });
+const darkColors = palette({ kw: "#c297ff", str: "#7ee787", num: "#ffa657", com: "#8b949e", prop: "#79c0ff", tag: "#7ee787", def: "#ffb77c", link: "#79c0ff" });
 
 const setDiagnostics = StateEffect.define<DecorationSet>();
 /** Compiler diagnostics as underlines. Kept apart from @codemirror/lint so the language's own linter cannot erase them. */
@@ -60,6 +81,8 @@ function toDecorations(state: EditorState, diags: Diagnostic[]): DecorationSet {
 interface Props {
   /** Identity of the open file; changing it swaps the document and resets undo history. */
   docKey: string;
+  /** Name of the open file; its extension selects the language (highlighting, brackets, indentation). */
+  path: string;
   initial: string;
   dark: boolean;
   opts: EditorOptions;
@@ -68,7 +91,7 @@ interface Props {
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, initial, dark, opts, diagnostics, onChange }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -76,6 +99,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   latest.current = { onChange, diagnostics, initial };
   const shownKey = useRef<string | null>(null);
   const optsKey = JSON.stringify(opts);
+  const kind = langOf(path);
+  const language = useRef(new Compartment());
 
   useImperativeHandle(ref, () => ({
     view: () => view.current,
@@ -90,7 +115,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     opts.autoClose ? closeBrackets() : [],
     opts.autocomplete ? autocompletion() : [],
     highlightSelectionMatches(), search({ top: true }),
-    typst_lezer(),
+    // Typst is bundled; any other language is filled into this slot as soon as its chunk has loaded.
+    language.current.of(kind === "typst" ? typst_lezer() : []),
+    kind === "typst" ? [] : syntaxHighlighting(dark ? darkColors : lightColors),
     EditorState.tabSize.of(opts.tabSize),
     indentUnit.of(" ".repeat(opts.tabSize)),
     EditorView.darkTheme.of(dark),
@@ -112,6 +139,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     if (!view.current) view.current = new EditorView({ state, parent: host.current });
     else view.current.setState(state);
     view.current.dispatch({ effects: setDiagnostics.of(toDecorations(view.current.state, latest.current.diagnostics)) });
+    if (kind !== "typst" && kind !== "plain") {
+      const shown = docKey;
+      void loadLanguage(kind).then((ext) => {
+        // Ignore the answer if another file was opened in the meantime.
+        if (view.current && shownKey.current === shown) view.current.dispatch({ effects: language.current.reconfigure(ext) });
+      }).catch(() => undefined); // not cached and offline: the file stays editable as plain text
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey, dark, optsKey]);
 

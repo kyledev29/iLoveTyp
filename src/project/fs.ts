@@ -11,9 +11,35 @@ $ sum_(k=1)^n k = (n(n+1)) / 2 $
 export const DEFAULT_MAIN_FILE = "main.typ";
 /** localStorage key holding the file a project's preview is pinned to (also set when a template starts elsewhere than main.typ). */
 export const pinStorageKey = (projectId: string) => `ilovetyp.pin.${projectId}`;
-const TEXT_EXT = /\.(typ|txt|md|bib|yml|yaml|json|csv|toml|xml|svg|tsv|html|css|js)$/i;
-export const isTextFile = (p: string) => TEXT_EXT.test(p);
+/** Extensions that are text for certain: decoded as UTF-8 without further checks. */
+const TEXT_EXT = /\.(typ|txt|text|md|markdown|bib|bibtex|yml|yaml|json|jsonc|json5|csv|tsv|toml|xml|svg|html?|xhtml|css|scss|less|js|mjs|cjs|ts|jsx|tsx|log|ini|cfg|conf|properties|env|sh|bash|py|rb|php|java|c|h|cpp|hpp|cs|go|rs|sql|tex|sty|cls|bst|csl|lua|r|kt|swift|gitignore|gitattributes|editorconfig|rtf|vtt|srt|ics|vcf|gpx|kml|rss|atom|plist|ron|nix)$/i;
+/** Extensions that are binary for certain: never offered as text, whatever their bytes look like. */
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|tiff?|heic|psd|pdf|zip|gz|tgz|bz2|xz|7z|rar|woff2?|ttf|otf|eot|mp3|wav|ogg|flac|m4a|aac|mp4|m4v|mov|webm|mkv|avi|docx?|xlsx?|pptx?|odt|ods|odp|epub|wasm|exe|dll|so|dylib|bin|dat|sqlite3?|db|class|jar|pyc)$/i;
+
+/**
+ * For a file that is being created: anything that is not a known binary format starts out as an empty text file,
+ * so notes.log, config.ini or a file with no extension are all editable.
+ */
+export const isTextFile = (p: string) => !BINARY_EXT.test(p);
 export const isImageFile = (p: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p);
+
+/** True when the bytes are plain UTF-8 text: no NUL bytes and no invalid sequences. */
+export function looksLikeText(bytes: Uint8Array): boolean {
+  const n = Math.min(bytes.length, 8192);
+  for (let i = 0; i < n; i++) if (bytes[i] === 0) return false;
+  try { new TextDecoder("utf-8", { fatal: true }).decode(bytes); return true; } catch { return false; }
+}
+
+const utf8 = new TextDecoder();
+/**
+ * Turns a stored file into what the editor works with: a string for text, the raw bytes otherwise.
+ * Known text types are always decoded; unknown ones are decided by looking at their content.
+ */
+export function decodeFile(path: string, bytes: Uint8Array): string | Uint8Array {
+  if (TEXT_EXT.test(path)) return utf8.decode(bytes);
+  if (BINARY_EXT.test(path)) return bytes;
+  return looksLikeText(bytes) ? utf8.decode(bytes) : bytes;
+}
 
 async function projectsRoot(create = true) {
   const root = await navigator.storage.getDirectory();

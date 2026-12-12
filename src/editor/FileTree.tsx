@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, ChevronsDownUp, File, MoreVertical, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Pin, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, File, FileCode, MoreVertical, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Pin, Upload } from "lucide-react";
 import { useI18n } from "../i18n";
 import { isImageFile, type FileEntry } from "../project/fs";
 import { ContextMenu, type MenuItem } from "../components/MenuBar";
@@ -204,7 +204,7 @@ export function FileTree(p: FileTreeProps) {
           const isSel = selected?.path === n.path;
           const isEditing = edit?.mode === "rename" && edit.path === n.path;
           const open = n.kind === "dir" && !collapsed.has(n.path);
-          const Icon = n.kind === "dir" ? (open ? FolderOpen : Folder) : isImageFile(n.path) ? ImageIcon : n.path.endsWith(".typ") ? FileText : File;
+          const Icon = n.kind === "dir" ? (open ? FolderOpen : Folder) : isImageFile(n.path) ? ImageIcon : n.path.endsWith(".typ") ? FileText : /\.(json5?|jsonc|xml|html?|css|scss|js|mjs|ts|tsx|jsx|ya?ml|toml)$/i.test(n.path) ? FileCode : File;
           const dropDir = n.kind === "dir" ? n.path : parentOf(n.path);
           if (isEditing) return <div key={n.path}>{input(edit!, r.depth - 0)}</div>;
           return (

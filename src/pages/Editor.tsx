@@ -6,12 +6,13 @@ import { useI18n } from "../i18n";
 import { APP } from "../app-info";
 import { updateSettings, useIsDark, useIsMobile, useSettings, type LayoutMode } from "../storage/settings";
 import { getProject, touchProject, type Project } from "../storage/db";
-import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
+import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, decodeFile, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
 import { getCompiler } from "../compiler/client";
 import type { Diagnostic, FileData, MissingPackageInfo } from "../compiler/protocol";
 import { PreviewController } from "../preview/controller";
 import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
+import { SvgPreview } from "../editor/SvgPreview";
 import { gotoLine, insertAtCursor, toggleLinePrefix, wrapSelection } from "../editor/commands";
 import { FileTree } from "../editor/FileTree";
 import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
@@ -27,7 +28,6 @@ import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
 import { navigate } from "../router";
 
-const dec = new TextDecoder();
 type PanelId = "files" | "search" | "outline" | "improve";
 type Layout = "both" | "editor" | "preview";
 /** Mobile shows exactly one of these at a time. */
@@ -117,7 +117,7 @@ export default function EditorPage({ id }: { id: string }) {
       const map = new Map<string, FileData>();
       for (const f of tree.files) {
         const bytes = await readFile(id, f.path);
-        map.set(f.path, isTextFile(f.path) ? dec.decode(bytes) : bytes);
+        map.set(f.path, decodeFile(f.path, bytes));
       }
       if (cancelled) return;
       contents.current = map;
@@ -317,7 +317,7 @@ export default function EditorPage({ id }: { id: string }) {
   const uploadFiles = async (list: File[], dir: string) => {
     for (const f of list) {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      await putFile(join(dir, f.name), isTextFile(f.name) ? dec.decode(bytes) : bytes);
+      await putFile(join(dir, f.name), decodeFile(f.name, bytes));
     }
     await refreshTree();
     scheduleCompile();
@@ -360,6 +360,8 @@ export default function EditorPage({ id }: { id: string }) {
   /* ---------- derived ---------- */
   const activeData = active ? contents.current.get(active) : undefined;
   const activeText = typeof activeData === "string" ? activeData : "";
+  /** An open SVG shows its own live drawing over the Typst preview, which keeps compiling underneath. */
+  const isSvg = typeof activeData === "string" && /\.svg$/i.test(active);
   const imageUrl = useMemo(
     () => (activeData instanceof Uint8Array && isImageFile(active) ? URL.createObjectURL(new Blob([activeData as BlobPart], { type: active.endsWith(".svg") ? "image/svg+xml" : undefined })) : null),
     [active, activeData],
@@ -468,7 +470,7 @@ export default function EditorPage({ id }: { id: string }) {
     </button>
   );
   const tool = (label: string, onClick: () => void, icon: React.ReactNode) => (
-    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={engine === "error" || typeof activeData !== "string"} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
+    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={engine === "error" || typeof activeData !== "string" || !active.endsWith(".typ")} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
   );
   const showEditor = mobile ? mview === "editor" : layout !== "preview", showPreview = mobile ? mview === "preview" : layout !== "editor";
   const sidebarOpen = mobile ? mview === "sidebar" && !!panel : !!panel;
@@ -590,7 +592,7 @@ export default function EditorPage({ id }: { id: string }) {
               )}
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>
@@ -599,10 +601,10 @@ export default function EditorPage({ id }: { id: string }) {
             )}
             <section aria-label="Preview" className={`relative flex min-w-0 flex-1 flex-col ${showPreview ? "" : "hidden"}`}>
               <div className={`h-8 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 text-xs text-muted ${mobile ? "hidden" : "flex"}`}>
-                <span className="flex min-w-0 items-center gap-1.5 truncate">{pinned && <Pin size={12} className="shrink-0 text-accent" />}<span className="truncate">{previewMain ? previewLabel : ""}</span></span>
+                <span className="flex min-w-0 items-center gap-1.5 truncate">{pinned && <Pin size={12} className="shrink-0 text-accent" />}<span className="truncate">{isSvg ? t("editor.svg.label", { name: base(active) }) : previewMain ? previewLabel : ""}</span></span>
                 <span className="flex shrink-0 items-center gap-1">
-                  {errorCount > 0 && <span className="text-danger">{t("editor.status.errors", { count: errorCount })}</span>}
-                  {warnCount > 0 && <span>{t("editor.status.warnings", { count: warnCount })}</span>}
+                  {!isSvg && errorCount > 0 && <span className="text-danger">{t("editor.status.errors", { count: errorCount })}</span>}
+                  {!isSvg && warnCount > 0 && <span>{t("editor.status.warnings", { count: warnCount })}</span>}
                   <button aria-label={t("editor.view.zoomOut")} title={t("editor.view.zoomOut")} onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-sunken hover:text-fg"><Minus size={14} /></button>
                   <span className="w-10 text-center" aria-label={t("editor.zoom")}>{Math.round(zoom * 100)}%</span>
                   <button aria-label={t("editor.view.zoomIn")} title={t("editor.view.zoomIn")} onClick={() => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2)))} className="rounded p-1 hover:bg-sunken hover:text-fg"><Plus size={14} /></button>
@@ -626,6 +628,7 @@ export default function EditorPage({ id }: { id: string }) {
                 </div>
               )}
               {status.error && <p role="alert" className="absolute inset-x-0 bottom-0 bg-danger px-3 py-1.5 text-sm text-white">{status.error}</p>}
+              {isSvg && <div className={`absolute inset-x-0 bottom-0 z-10 bg-sunken ${mobile ? "top-0" : "top-8"}`}><SvgPreview source={activeText} zoom={zoom} /></div>}
             </section>
           </div>
         </main>
