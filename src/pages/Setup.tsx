@@ -61,7 +61,7 @@ function UpdateScreen() {
         </div>
         {purge !== "offline" && <OfflineProgress large onSkip={finishSetup} />}
         <div className="mt-8 flex justify-end">
-          <Button variant={offline.phase === "ready" ? "primary" : "ghost"} onClick={finishSetup}>{t("setup.update.back")}</Button>
+          <Button variant="ghost" onClick={finishSetup}>{t("setup.update.back")}</Button>
         </div>
       </div>
     </main>
