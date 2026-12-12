@@ -24,9 +24,13 @@ function UpdateScreen() {
   const { t } = useI18n();
   const offline = useOfflineStatus();
   const [purge, setPurge] = useState<"clearing" | "cleared" | "offline">("clearing");
+  // True once the download started by *this* update has finished. A "ready" status left over from before the old files were cleared
+  // must not count, or the button would light up while the update is still running.
+  const [downloaded, setDownloaded] = useState(false);
 
   const begin = () => {
     setPurge("clearing");
+    setDownloaded(false);
     void (async () => {
       // Purging drops the local copy, so never do it without a network to re-download from.
       if (!navigator.onLine) { setPurge("offline"); return; }
@@ -34,7 +38,7 @@ function UpdateScreen() {
       // Start from a clean page: no old worker, nothing served from a deleted cache.
       if (removed) { location.reload(); return; }
       setPurge("cleared");
-      void startOfflineDownload();
+      void startOfflineDownload().then(() => setDownloaded(true));
     })();
   };
   useEffect(begin, []);
@@ -61,7 +65,8 @@ function UpdateScreen() {
         </div>
         {purge !== "offline" && <OfflineProgress large onSkip={finishSetup} />}
         <div className="mt-8 flex justify-end">
-          <Button variant="ghost" onClick={finishSetup}>{t("setup.update.back")}</Button>
+          {/* Plain while the update is running, highlighted once it has finished: the natural next step. */}
+          <Button variant={downloaded && offline.phase === "ready" ? "primary" : "ghost"} onClick={finishSetup}>{t("setup.update.back")}</Button>
         </div>
       </div>
     </main>
