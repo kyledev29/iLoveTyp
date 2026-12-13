@@ -19,7 +19,7 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
     src/preview/    SVG delta merge + DOM patch, SVG export helper
     src/packages/   offline package store (IndexedDB), pre-flight import scan, sync registry
     src/project/    project files in OPFS
-    src/editor/     CodeMirror 6 editor, text commands, side panels
+    src/editor/     CodeMirror 6 editor, text commands, side panels, MarkdownPreview, PdfViewer
     src/pages/      Setup, Dashboard, Editor
     src/storage/    settings, project/folder metadata
     src/i18n/       typed translations (en.ts)
@@ -46,6 +46,11 @@ Cloudflare Pages: build command `npm run build`, output directory `dist`.
 - File manager: folders, inline create/rename (F2), drag and drop, context menu, tabs, upload by drop.
 - The preview follows the file you are editing; pin a `.typ` file (right-click) to fix the entry file.
 - Collapsible outline, project-wide search and replace, diagnostics panel.
+- Markdown (`.md`, `.markdown`): the source on the left, a live rendered preview on the right (GitHub-style tables, task lists,
+  code blocks, project images and links between files). The preview follows the editor's scroll position, and the formatting
+  toolbar inserts Markdown syntax. Rendering is sanitised (DOMPurify); remote images load only over https.
+- PDF (`.pdf`): opening one in the Files panel shows it read-only and full width, with continuous scrolling, zoom, fit to width,
+  page jump, selectable text and download. pdf.js and its worker are separate chunks, fetched on first use and cached for offline.
 - Layout modes: Auto (mobile below 768 px wide), Desktop, Mobile. Mobile shows one area at a time (Sidebar, editor or preview).
 - Settings: general, appearance (theme, accent colour), editor, preview, storage, shortcuts, about.
 

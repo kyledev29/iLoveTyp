@@ -362,6 +362,11 @@ export const en = {
       binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}",
     },
     svg: { label: "{name} · live preview", invalid: "Invalid SVG: {message}", empty: "Nothing to preview yet." },
+    md: { label: "{name} · Markdown preview", empty: "Nothing to preview yet. Start typing on the left." },
+    pdf: {
+      page: "Page number", of: "of {count}", fit: "Fit to width", loading: "Opening PDF…",
+      password: "This PDF is password-protected and cannot be previewed.", failed: "Could not open this PDF: {message}",
+    },
     zoom: "Zoom",
     resize: "Resize panels",
   },

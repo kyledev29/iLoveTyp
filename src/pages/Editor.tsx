@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { undo, redo } from "@codemirror/commands";
 import { gotoLine as cmGotoLine, openSearchPanel } from "@codemirror/search";
 import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, Heading, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Sigma, Underline, X } from "lucide-react";
@@ -13,6 +13,7 @@ import { PreviewController } from "../preview/controller";
 import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { SvgPreview } from "../editor/SvgPreview";
+import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
 import { gotoLine, insertAtCursor, toggleLinePrefix, wrapSelection } from "../editor/commands";
 import { FileTree } from "../editor/FileTree";
 import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
@@ -27,6 +28,10 @@ import { exportPdf as exportPdfFile } from "../project/exporter";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
 import { navigate } from "../router";
+
+// Markdown rendering and the PDF viewer are only fetched when such a file is opened.
+const MarkdownPreview = lazy(() => import("../editor/MarkdownPreview").then((m) => ({ default: m.MarkdownPreview })));
+const PdfViewer = lazy(() => import("../editor/PdfViewer"));
 
 type PanelId = "files" | "search" | "outline" | "improve";
 type Layout = "both" | "editor" | "preview";
@@ -82,6 +87,7 @@ export default function EditorPage({ id }: { id: string }) {
   const contents = useRef(new Map<string, FileData>());
   const dirty = useRef(new Set<string>());
   const editor = useRef<CodeEditorHandle>(null);
+  const mdPreview = useRef<MarkdownPreviewHandle>(null);
   const pageHost = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -362,11 +368,34 @@ export default function EditorPage({ id }: { id: string }) {
   const activeText = typeof activeData === "string" ? activeData : "";
   /** An open SVG shows its own live drawing over the Typst preview, which keeps compiling underneath. */
   const isSvg = typeof activeData === "string" && /\.svg$/i.test(active);
+  /** Markdown files get a live rendered preview next to the source, like Typst files do. */
+  const isMd = typeof activeData === "string" && /\.(md|markdown)$/i.test(active);
+  /** PDFs are shown read-only and take the whole work area. */
+  const isPdf = activeData instanceof Uint8Array && /\.pdf$/i.test(active);
+  const isTyp = typeof activeData === "string" && active.endsWith(".typ");
   const imageUrl = useMemo(
     () => (activeData instanceof Uint8Array && isImageFile(active) ? URL.createObjectURL(new Blob([activeData as BlobPart], { type: active.endsWith(".svg") ? "image/svg+xml" : undefined })) : null),
     [active, activeData],
   );
   useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
+  // Keep the Markdown preview aligned with the line at the top of the editor.
+  useEffect(() => {
+    if (!isMd) return;
+    const v = editor.current?.view();
+    if (!v) return;
+    const el = v.scrollDOM;
+    let frame = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const block = v.lineBlockAtHeight(el.scrollTop);
+        const frac = block.height ? Math.min(1, Math.max(0, (el.scrollTop - block.top) / block.height)) : 0;
+        mdPreview.current?.scrollToLine(v.state.doc.lineAt(block.from).number + frac);
+      });
+    };
+    el.addEventListener("scroll", sync, { passive: true });
+    return () => { cancelAnimationFrame(frame); el.removeEventListener("scroll", sync); };
+  }, [isMd, active, gen]);
   const myDiags = useMemo(() => diags.filter((d) => !d.package && d.path.replace(/^\//, "") === active), [diags, active]);
   const errorCount = diags.filter((d) => d.severity === "error").length;
   const warnCount = diags.filter((d) => d.severity === "warning").length;
@@ -469,10 +498,17 @@ export default function EditorPage({ id }: { id: string }) {
       {!!badge && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 text-white">{badge}</span>}
     </button>
   );
-  const tool = (label: string, onClick: () => void, icon: React.ReactNode) => (
-    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={engine === "error" || typeof activeData !== "string" || !active.endsWith(".typ")} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
+  // The same toolbar edits Typst and Markdown; each button inserts the syntax of the open file's language.
+  // Math and references exist only in Typst, so they are hidden for Markdown.
+  const tool = (label: string, onClick: () => void, icon: React.ReactNode, typstOnly = false) => (typstOnly && isMd) ? null : (
+    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={(isTyp && engine === "error") || !(isTyp || isMd)} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
   );
-  const showEditor = mobile ? mview === "editor" : layout !== "preview", showPreview = mobile ? mview === "preview" : layout !== "editor";
+  const fmt = isMd
+    ? { bold: () => wrapSelection(view()!, "**"), italic: () => wrapSelection(view()!, "_"), underline: () => wrapSelection(view()!, "<u>", "</u>"), heading: () => toggleLinePrefix(view()!, "# "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "1. ") }
+    : { bold: () => wrapSelection(view()!, "*"), italic: () => wrapSelection(view()!, "_"), underline: () => wrapSelection(view()!, "#underline[", "]"), heading: () => toggleLinePrefix(view()!, "= "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "+ ") };
+  const run1 = (f: () => void) => () => { if (view()) f(); };
+  // A PDF has no source to show beside it: it fills the work area and the Typst preview steps aside.
+  const showEditor = isPdf || (mobile ? mview === "editor" : layout !== "preview"), showPreview = !isPdf && (mobile ? mview === "preview" : layout !== "editor");
   const sidebarOpen = mobile ? mview === "sidebar" && !!panel : !!panel;
   const previewLabel = pinned ? t("editor.status.previewingPinned", { name: previewMain }) : t("editor.status.previewing", { name: previewMain });
 
@@ -527,15 +563,15 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
                 {mview === "editor" ? (
                   <>
-                    {tool(t("editor.toolbar.bold"), () => view() && wrapSelection(view()!, "*"), <Bold size={18} />)}
-                    {tool(t("editor.toolbar.italic"), () => view() && wrapSelection(view()!, "_"), <Italic size={18} />)}
-                    {tool(t("editor.toolbar.underline"), () => view() && wrapSelection(view()!, "#underline[", "]"), <Underline size={18} />)}
-                    {tool(t("editor.toolbar.heading"), () => view() && toggleLinePrefix(view()!, "= "), <Heading size={18} />)}
-                    {tool(t("editor.toolbar.bullets"), () => view() && toggleLinePrefix(view()!, "- "), <List size={18} />)}
-                    {tool(t("editor.toolbar.numbers"), () => view() && toggleLinePrefix(view()!, "+ "), <ListOrdered size={18} />)}
-                    {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={18} />)}
+                    {tool(t("editor.toolbar.bold"), run1(fmt.bold), <Bold size={18} />)}
+                    {tool(t("editor.toolbar.italic"), run1(fmt.italic), <Italic size={18} />)}
+                    {tool(t("editor.toolbar.underline"), run1(fmt.underline), <Underline size={18} />)}
+                    {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={18} />)}
+                    {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={18} />)}
+                    {tool(t("editor.toolbar.numbers"), run1(fmt.numbers), <ListOrdered size={18} />)}
+                    {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={18} />, true)}
                     {tool(t("editor.toolbar.code"), () => view() && wrapSelection(view()!, "`"), <Code size={18} />)}
-                    {tool(t("editor.toolbar.reference"), () => view() && insertAtCursor(view()!, "@"), <AtSign size={18} />)}
+                    {tool(t("editor.toolbar.reference"), () => view() && insertAtCursor(view()!, "@"), <AtSign size={18} />, true)}
                   </>
                 ) : (
                   <>
@@ -556,17 +592,17 @@ export default function EditorPage({ id }: { id: string }) {
           )}
           {!mobile && settings.showToolbar && (
             <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2" role="toolbar" aria-label="Formatting">
-              {tool(t("editor.toolbar.bold"), () => view() && wrapSelection(view()!, "*"), <Bold size={16} />)}
-              {tool(t("editor.toolbar.italic"), () => view() && wrapSelection(view()!, "_"), <Italic size={16} />)}
-              {tool(t("editor.toolbar.underline"), () => view() && wrapSelection(view()!, "#underline[", "]"), <Underline size={16} />)}
+              {tool(t("editor.toolbar.bold"), run1(fmt.bold), <Bold size={16} />)}
+              {tool(t("editor.toolbar.italic"), run1(fmt.italic), <Italic size={16} />)}
+              {tool(t("editor.toolbar.underline"), run1(fmt.underline), <Underline size={16} />)}
               <span className="mx-1 h-5 w-px bg-line" />
-              {tool(t("editor.toolbar.heading"), () => view() && toggleLinePrefix(view()!, "= "), <Heading size={16} />)}
-              {tool(t("editor.toolbar.bullets"), () => view() && toggleLinePrefix(view()!, "- "), <List size={16} />)}
-              {tool(t("editor.toolbar.numbers"), () => view() && toggleLinePrefix(view()!, "+ "), <ListOrdered size={16} />)}
+              {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={16} />)}
+              {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={16} />)}
+              {tool(t("editor.toolbar.numbers"), run1(fmt.numbers), <ListOrdered size={16} />)}
               <span className="mx-1 h-5 w-px bg-line" />
-              {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={16} />)}
+              {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={16} />, true)}
               {tool(t("editor.toolbar.code"), () => view() && wrapSelection(view()!, "`"), <Code size={16} />)}
-              {tool(t("editor.toolbar.reference"), () => view() && insertAtCursor(view()!, "@"), <AtSign size={16} />)}
+              {tool(t("editor.toolbar.reference"), () => view() && insertAtCursor(view()!, "@"), <AtSign size={16} />, true)}
             </div>
           )}
 
@@ -592,6 +628,7 @@ export default function EditorPage({ id }: { id: string }) {
               )}
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
+                  : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
                   : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
@@ -601,10 +638,10 @@ export default function EditorPage({ id }: { id: string }) {
             )}
             <section aria-label="Preview" className={`relative flex min-w-0 flex-1 flex-col ${showPreview ? "" : "hidden"}`}>
               <div className={`h-8 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 text-xs text-muted ${mobile ? "hidden" : "flex"}`}>
-                <span className="flex min-w-0 items-center gap-1.5 truncate">{pinned && <Pin size={12} className="shrink-0 text-accent" />}<span className="truncate">{isSvg ? t("editor.svg.label", { name: base(active) }) : previewMain ? previewLabel : ""}</span></span>
+                <span className="flex min-w-0 items-center gap-1.5 truncate">{pinned && <Pin size={12} className="shrink-0 text-accent" />}<span className="truncate">{isSvg ? t("editor.svg.label", { name: base(active) }) : isMd ? t("editor.md.label", { name: base(active) }) : previewMain ? previewLabel : ""}</span></span>
                 <span className="flex shrink-0 items-center gap-1">
-                  {!isSvg && errorCount > 0 && <span className="text-danger">{t("editor.status.errors", { count: errorCount })}</span>}
-                  {!isSvg && warnCount > 0 && <span>{t("editor.status.warnings", { count: warnCount })}</span>}
+                  {!isSvg && !isMd && errorCount > 0 && <span className="text-danger">{t("editor.status.errors", { count: errorCount })}</span>}
+                  {!isSvg && !isMd && warnCount > 0 && <span>{t("editor.status.warnings", { count: warnCount })}</span>}
                   <button aria-label={t("editor.view.zoomOut")} title={t("editor.view.zoomOut")} onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-sunken hover:text-fg"><Minus size={14} /></button>
                   <span className="w-10 text-center" aria-label={t("editor.zoom")}>{Math.round(zoom * 100)}%</span>
                   <button aria-label={t("editor.view.zoomIn")} title={t("editor.view.zoomIn")} onClick={() => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2)))} className="rounded p-1 hover:bg-sunken hover:text-fg"><Plus size={14} /></button>
@@ -629,6 +666,13 @@ export default function EditorPage({ id }: { id: string }) {
               )}
               {status.error && <p role="alert" className="absolute inset-x-0 bottom-0 bg-danger px-3 py-1.5 text-sm text-white">{status.error}</p>}
               {isSvg && <div className={`absolute inset-x-0 bottom-0 z-10 bg-sunken ${mobile ? "top-0" : "top-8"}`}><SvgPreview source={activeText} zoom={zoom} /></div>}
+              {isMd && (
+                <div className={`absolute inset-x-0 bottom-0 z-10 bg-sunken ${mobile ? "top-0" : "top-8"}`}>
+                  <Suspense fallback={null}>
+                    <MarkdownPreview ref={mdPreview} source={activeText} path={active} zoom={zoom} getFile={(p) => contents.current.get(p)} onOpenFile={(p) => openFile(p)} />
+                  </Suspense>
+                </div>
+              )}
             </section>
           </div>
         </main>
