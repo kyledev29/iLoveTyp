@@ -89,15 +89,17 @@ interface Props {
   opts: EditorOptions;
   diagnostics: Diagnostic[];
   onChange: (text: string) => void;
+  /** The cursor moved, the text changed or another file was loaded (the toolbar shows the heading level). */
+  onSelection?: () => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, path, initial, dark, opts, diagnostics, onChange }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, diagnostics, initial });
-  latest.current = { onChange, diagnostics, initial };
+  const latest = useRef({ onChange, diagnostics, initial, onSelection });
+  latest.current = { onChange, diagnostics, initial, onSelection };
   const shownKey = useRef<string | null>(null);
   const optsKey = JSON.stringify(opts);
   const kind = langOf(path);
@@ -132,7 +134,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
       { key: "Mod-u", run: (v) => { toggleFormat(v, "underline", kind); return true; }, preventDefault: true },
     ])) : [],
     keymap.of([...(opts.autoClose ? closeBracketsKeymap : []), ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...(opts.autocomplete ? completionKeymap : []), indentWithTab]),
-    EditorView.updateListener.of((u) => { if (u.docChanged) latest.current.onChange(u.state.doc.toString()); }),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) latest.current.onChange(u.state.doc.toString());
+      if (u.docChanged || u.selectionSet) latest.current.onSelection?.();
+    }),
   ];
 
   // (Re)create the state when the file, theme or wrapping changes.
@@ -146,6 +151,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     if (!view.current) view.current = new EditorView({ state, parent: host.current });
     else view.current.setState(state);
     view.current.dispatch({ effects: setDiagnostics.of(toDecorations(view.current.state, latest.current.diagnostics)) });
+    latest.current.onSelection?.();
     if (kind !== "typst" && kind !== "plain") {
       const shown = docKey;
       void loadLanguage(kind).then((ext) => {

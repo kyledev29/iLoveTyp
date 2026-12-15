@@ -350,6 +350,7 @@ export const en = {
     toolbar: {
       bold: "Bold", italic: "Italic", underline: "Underline", heading: "Heading", bullets: "Bulleted list",
       numbers: "Numbered list", math: "Math", code: "Code", reference: "Reference",
+      headingCycle: "Heading (cycles H1 – H4)", headingMenu: "Heading style", normalText: "Normal text", headingLevel: "Heading {level}",
     },
     status: {
       loadingEngine: "Loading the Typst engine…", loadingHint: "The first start downloads about 27 MB. It is cached for offline use afterwards.",

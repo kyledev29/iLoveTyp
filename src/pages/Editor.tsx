@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { undo, redo } from "@codemirror/commands";
 import { gotoLine as cmGotoLine, openSearchPanel } from "@codemirror/search";
-import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, Heading, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Sigma, Underline, X } from "lucide-react";
+import { AtSign, ArrowLeft, Bold, Bug, Code, Download, Eye, FolderTree, Italic, List, ListOrdered, ListTree, Minus, Pencil, Pin, Play, Plus, Search, Sigma, Underline, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { APP } from "../app-info";
 import { updateSettings, useIsDark, useIsMobile, useSettings, type LayoutMode } from "../storage/settings";
@@ -14,7 +14,8 @@ import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { SvgPreview } from "../editor/SvgPreview";
 import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
-import { gotoLine, insertAtCursor, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
+import { cycleHeading, gotoLine, headingLevelAt, insertAtCursor, setHeading, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
+import { HeadingControl } from "../editor/HeadingControl";
 import { FileTree } from "../editor/FileTree";
 import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
 import { ProblemsPanel, SearchPanel } from "../editor/panels";
@@ -76,6 +77,7 @@ export default function EditorPage({ id }: { id: string }) {
   const [rev, setRev] = useState(0);
   const [retry, setRetry] = useState(0);
   const [gen, setGen] = useState(0);
+  const [headingLevel, setHeadingLevel] = useState(0);
   const mobile = useIsMobile();
   const [mview, setMview] = useState<MobileView>("editor");
   const lastMain = useRef<"editor" | "preview">("editor");
@@ -500,13 +502,21 @@ export default function EditorPage({ id }: { id: string }) {
   );
   // The same toolbar edits Typst and Markdown; each button inserts the syntax of the open file's language.
   // Math and references exist only in Typst, so they are hidden for Markdown.
+  const toolsOff = (isTyp && engine === "error") || !(isTyp || isMd);
   const tool = (label: string, onClick: () => void, icon: React.ReactNode, typstOnly = false) => (typstOnly && isMd) ? null : (
-    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={(isTyp && engine === "error") || !(isTyp || isMd)} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
+    <button key={label} title={label} aria-label={label} onClick={onClick} disabled={toolsOff} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
   );
   const fmt = isMd
-    ? { bold: () => toggleFormat(view()!, "bold", "markdown"), italic: () => toggleFormat(view()!, "italic", "markdown"), underline: () => toggleFormat(view()!, "underline", "markdown"), heading: () => toggleLinePrefix(view()!, "# "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "1. ") }
-    : { bold: () => toggleFormat(view()!, "bold", "typst"), italic: () => toggleFormat(view()!, "italic", "typst"), underline: () => toggleFormat(view()!, "underline", "typst"), heading: () => toggleLinePrefix(view()!, "= "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "+ ") };
+    ? { bold: () => toggleFormat(view()!, "bold", "markdown"), italic: () => toggleFormat(view()!, "italic", "markdown"), underline: () => toggleFormat(view()!, "underline", "markdown"), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "1. ") }
+    : { bold: () => toggleFormat(view()!, "bold", "typst"), italic: () => toggleFormat(view()!, "italic", "typst"), underline: () => toggleFormat(view()!, "underline", "typst"), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "+ ") };
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+  const lang = isMd ? "markdown" : "typst";
+  const heading = (size: number) => (
+    <HeadingControl size={size} level={headingLevel} disabled={toolsOff} cycleLabel={t("editor.toolbar.headingCycle")} menuLabel={t("editor.toolbar.headingMenu")}
+      normalLabel={t("editor.toolbar.normalText")} levelLabel={(level) => t("editor.toolbar.headingLevel", { level })}
+      onCycle={() => view() && cycleHeading(view()!, lang)} onPick={(level) => view() && setHeading(view()!, lang, level)} />
+  );
+  const syncHeading = () => { const v = view(); setHeadingLevel(v && (isTyp || isMd) ? headingLevelAt(v.state, lang) : 0); };
   const run1 = (f: () => void) => () => { if (view()) f(); };
   // A PDF has no source to show beside it: it fills the work area and the Typst preview steps aside.
   const showEditor = isPdf || (mobile ? mview === "editor" : layout !== "preview"), showPreview = !isPdf && (mobile ? mview === "preview" : layout !== "editor");
@@ -567,7 +577,7 @@ export default function EditorPage({ id }: { id: string }) {
                     {tool(`${t("editor.toolbar.bold")} (${mod}B)`, run1(fmt.bold), <Bold size={18} />)}
                     {tool(`${t("editor.toolbar.italic")} (${mod}I)`, run1(fmt.italic), <Italic size={18} />)}
                     {tool(`${t("editor.toolbar.underline")} (${mod}U)`, run1(fmt.underline), <Underline size={18} />)}
-                    {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={18} />)}
+                    {heading(18)}
                     {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={18} />)}
                     {tool(t("editor.toolbar.numbers"), run1(fmt.numbers), <ListOrdered size={18} />)}
                     {tool(t("editor.toolbar.math"), () => view() && wrapSelection(view()!, "$"), <Sigma size={18} />, true)}
@@ -597,7 +607,7 @@ export default function EditorPage({ id }: { id: string }) {
               {tool(`${t("editor.toolbar.italic")} (${mod}I)`, run1(fmt.italic), <Italic size={16} />)}
               {tool(`${t("editor.toolbar.underline")} (${mod}U)`, run1(fmt.underline), <Underline size={16} />)}
               <span className="mx-1 h-5 w-px bg-line" />
-              {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={16} />)}
+              {heading(16)}
               {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={16} />)}
               {tool(t("editor.toolbar.numbers"), run1(fmt.numbers), <ListOrdered size={16} />)}
               <span className="mx-1 h-5 w-px bg-line" />
@@ -630,7 +640,7 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
                   : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>

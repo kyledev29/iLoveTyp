@@ -1,6 +1,7 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { computeFormat, type FmtKind, type FmtLang } from "./format";
+import { cycleTarget, headingMarker, parseHeading } from "./heading";
 
 /**
  * Transaction that toggles bold / italic / underline on every selection range (see format.ts for the rules).
@@ -44,6 +45,65 @@ export function wrapSelection(view: EditorView, before: string, after = before) 
       return { changes: { from: r.from, to: r.to, insert }, range: EditorSelection.range(from, from + (wrapped ? insert.length : text.length)) };
     }),
   );
+  view.focus();
+}
+
+/** Line numbers touched by the selection (a range that ends at the very start of a line does not include it). */
+function selectedLineNumbers(state: EditorState): number[] {
+  const set = new Set<number>();
+  for (const r of state.selection.ranges) {
+    const a = state.doc.lineAt(r.from).number;
+    let b = state.doc.lineAt(r.to).number;
+    if (b > a && state.doc.line(b).from === r.to) b--;
+    for (let n = a; n <= b; n++) set.add(n);
+  }
+  return [...set];
+}
+
+/** Heading level (0 = normal text) of the line the cursor is on. */
+export function headingLevelAt(state: EditorState, lang: FmtLang): number {
+  return parseHeading(state.doc.lineAt(state.selection.main.from).text, lang)?.level ?? 0;
+}
+
+/** Makes every selected line a heading of `level`, or normal text for 0. Null when nothing would change. */
+export function headingTransaction(state: EditorState, lang: FmtLang, level: number): TransactionSpec | null {
+  const nums = selectedLineNumbers(state);
+  const changes: { from: number; to?: number; insert: string }[] = [];
+  for (const n of nums) {
+    const line = state.doc.line(n);
+    if (nums.length > 1 && !line.text.trim()) continue; // blank lines inside a multi-line selection stay blank
+    const h = parseHeading(line.text, lang);
+    if (h) {
+      if (h.level !== level) changes.push({ from: line.from + h.start, to: line.from + h.end, insert: level ? headingMarker(lang, level) : "" });
+    } else if (level) {
+      const indent = lang === "typst" ? /^[ \t]*/.exec(line.text)![0].length : 0;
+      changes.push({ from: line.from + indent, insert: headingMarker(lang, level) });
+    }
+  }
+  if (!changes.length) return null;
+  const cs = state.changes(changes);
+  return { changes: cs, selection: state.selection.map(cs, 1), userEvent: "input.heading", scrollIntoView: true };
+}
+
+export function setHeading(view: EditorView, lang: FmtLang, level: number) {
+  const tr = headingTransaction(view.state, lang, level);
+  if (tr) view.dispatch(tr);
+  view.focus();
+}
+
+/** Where the Heading button's cycle is heading, so H3 knows whether it is going up or down. */
+const cycleMemory = new WeakMap<object, { line: number; level: number; dir: 1 | -1 }>();
+
+/** The Heading button: text → H1 → H2 → H3 → H4 → H3 → H2 → H1 → H2 … */
+export function cycleHeading(view: EditorView, lang: FmtLang) {
+  const line = view.state.doc.lineAt(view.state.selection.main.from);
+  const cur = parseHeading(line.text, lang)?.level ?? 0;
+  const m = cycleMemory.get(view);
+  // The remembered direction only applies if the line is still where the cycle left it.
+  const next = cycleTarget(cur, m && m.line === line.number && m.level === cur ? m.dir : 1);
+  const tr = headingTransaction(view.state, lang, next.level);
+  if (tr) view.dispatch(tr);
+  cycleMemory.set(view, { line: line.number, level: next.level, dir: next.dir });
   view.focus();
 }
 
