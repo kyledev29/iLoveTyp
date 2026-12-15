@@ -1,3 +1,4 @@
+import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 /** Wraps the selection (or inserts an empty pair and places the cursor between). */
@@ -9,7 +10,7 @@ export function wrapSelection(view: EditorView, before: string, after = before) 
       const wrapped = text.startsWith(before) && text.endsWith(after) && text.length >= before.length + after.length;
       const insert = wrapped ? text.slice(before.length, text.length - after.length) : before + text + after;
       const from = r.from + (wrapped ? 0 : before.length);
-      return { changes: { from: r.from, to: r.to, insert }, range: { anchor: from, head: from + (wrapped ? insert.length : text.length) } as never };
+      return { changes: { from: r.from, to: r.to, insert }, range: EditorSelection.range(from, from + (wrapped ? insert.length : text.length)) };
     }),
   );
   view.focus();
