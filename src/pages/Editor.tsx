@@ -14,7 +14,7 @@ import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { SvgPreview } from "../editor/SvgPreview";
 import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
-import { gotoLine, insertAtCursor, toggleLinePrefix, wrapSelection } from "../editor/commands";
+import { gotoLine, insertAtCursor, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
 import { FileTree } from "../editor/FileTree";
 import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
 import { ProblemsPanel, SearchPanel } from "../editor/panels";
@@ -504,8 +504,9 @@ export default function EditorPage({ id }: { id: string }) {
     <button key={label} title={label} aria-label={label} onClick={onClick} disabled={(isTyp && engine === "error") || !(isTyp || isMd)} className="rounded p-1.5 text-muted hover:bg-sunken hover:text-fg disabled:opacity-40">{icon}</button>
   );
   const fmt = isMd
-    ? { bold: () => wrapSelection(view()!, "**"), italic: () => wrapSelection(view()!, "_"), underline: () => wrapSelection(view()!, "<u>", "</u>"), heading: () => toggleLinePrefix(view()!, "# "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "1. ") }
-    : { bold: () => wrapSelection(view()!, "*"), italic: () => wrapSelection(view()!, "_"), underline: () => wrapSelection(view()!, "#underline[", "]"), heading: () => toggleLinePrefix(view()!, "= "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "+ ") };
+    ? { bold: () => toggleFormat(view()!, "bold", "markdown"), italic: () => toggleFormat(view()!, "italic", "markdown"), underline: () => toggleFormat(view()!, "underline", "markdown"), heading: () => toggleLinePrefix(view()!, "# "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "1. ") }
+    : { bold: () => toggleFormat(view()!, "bold", "typst"), italic: () => toggleFormat(view()!, "italic", "typst"), underline: () => toggleFormat(view()!, "underline", "typst"), heading: () => toggleLinePrefix(view()!, "= "), bullets: () => toggleLinePrefix(view()!, "- "), numbers: () => toggleLinePrefix(view()!, "+ ") };
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
   const run1 = (f: () => void) => () => { if (view()) f(); };
   // A PDF has no source to show beside it: it fills the work area and the Typst preview steps aside.
   const showEditor = isPdf || (mobile ? mview === "editor" : layout !== "preview"), showPreview = !isPdf && (mobile ? mview === "preview" : layout !== "editor");
@@ -563,9 +564,9 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
                 {mview === "editor" ? (
                   <>
-                    {tool(t("editor.toolbar.bold"), run1(fmt.bold), <Bold size={18} />)}
-                    {tool(t("editor.toolbar.italic"), run1(fmt.italic), <Italic size={18} />)}
-                    {tool(t("editor.toolbar.underline"), run1(fmt.underline), <Underline size={18} />)}
+                    {tool(`${t("editor.toolbar.bold")} (${mod}B)`, run1(fmt.bold), <Bold size={18} />)}
+                    {tool(`${t("editor.toolbar.italic")} (${mod}I)`, run1(fmt.italic), <Italic size={18} />)}
+                    {tool(`${t("editor.toolbar.underline")} (${mod}U)`, run1(fmt.underline), <Underline size={18} />)}
                     {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={18} />)}
                     {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={18} />)}
                     {tool(t("editor.toolbar.numbers"), run1(fmt.numbers), <ListOrdered size={18} />)}
@@ -592,9 +593,9 @@ export default function EditorPage({ id }: { id: string }) {
           )}
           {!mobile && settings.showToolbar && (
             <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2" role="toolbar" aria-label="Formatting">
-              {tool(t("editor.toolbar.bold"), run1(fmt.bold), <Bold size={16} />)}
-              {tool(t("editor.toolbar.italic"), run1(fmt.italic), <Italic size={16} />)}
-              {tool(t("editor.toolbar.underline"), run1(fmt.underline), <Underline size={16} />)}
+              {tool(`${t("editor.toolbar.bold")} (${mod}B)`, run1(fmt.bold), <Bold size={16} />)}
+              {tool(`${t("editor.toolbar.italic")} (${mod}I)`, run1(fmt.italic), <Italic size={16} />)}
+              {tool(`${t("editor.toolbar.underline")} (${mod}U)`, run1(fmt.underline), <Underline size={16} />)}
               <span className="mx-1 h-5 w-px bg-line" />
               {tool(t("editor.toolbar.heading"), run1(fmt.heading), <Heading size={16} />)}
               {tool(t("editor.toolbar.bullets"), run1(fmt.bullets), <List size={16} />)}

@@ -1,5 +1,36 @@
-import { EditorSelection } from "@codemirror/state";
+import { EditorSelection, type EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { computeFormat, type FmtKind, type FmtLang } from "./format";
+
+/**
+ * Transaction that toggles bold / italic / underline on every selection range (see format.ts for the rules).
+ * Each range is processed together with its surrounding paragraph so formatting that already exists is recognised.
+ */
+export function formatTransaction(state: EditorState, kind: FmtKind, lang: FmtLang): TransactionSpec {
+  const doc = state.doc;
+  return {
+    ...state.changeByRange((r) => {
+      let first = doc.lineAt(r.from).number, last = doc.lineAt(r.to).number;
+      while (first > 1 && doc.line(first - 1).text.trim() !== "") first--;
+      while (last < doc.lines && doc.line(last + 1).text.trim() !== "") last++;
+      const base = doc.line(first).from;
+      const res = computeFormat(state.sliceDoc(base, doc.line(last).to), r.from - base, r.to - base, kind, lang);
+      if (!res) return { range: r };
+      return {
+        changes: { from: base + res.from, to: base + res.to, insert: res.insert },
+        range: EditorSelection.range(base + res.selFrom, base + res.selTo),
+      };
+    }),
+    userEvent: "input.format",
+    scrollIntoView: true,
+  };
+}
+
+/** Bold / italic / underline toggle for the toolbar and shortcuts. */
+export function toggleFormat(view: EditorView, kind: FmtKind, lang: FmtLang) {
+  view.dispatch(formatTransaction(view.state, kind, lang));
+  view.focus();
+}
 
 /** Wraps the selection (or inserts an empty pair and places the cursor between). */
 export function wrapSelection(view: EditorView, before: string, after = before) {

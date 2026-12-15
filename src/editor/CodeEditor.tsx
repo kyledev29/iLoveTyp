@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
-import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
@@ -8,6 +8,7 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { tags as t } from "@lezer/highlight";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { langOf, loadLanguage } from "./languages";
+import { toggleFormat } from "./commands";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -124,6 +125,12 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     opts.wrap ? EditorView.lineWrapping : [],
     theme,
     EditorView.theme({ "&": { fontSize: `${opts.fontSize}px` } }),
+    // Ctrl/Cmd+B, I, U. Highest precedence: the default keymaps already use Mod-i (select parent) and Mod-u (undo selection).
+    kind === "typst" || kind === "markdown" ? Prec.highest(keymap.of([
+      { key: "Mod-b", run: (v) => { toggleFormat(v, "bold", kind); return true; }, preventDefault: true },
+      { key: "Mod-i", run: (v) => { toggleFormat(v, "italic", kind); return true; }, preventDefault: true },
+      { key: "Mod-u", run: (v) => { toggleFormat(v, "underline", kind); return true; }, preventDefault: true },
+    ])) : [],
     keymap.of([...(opts.autoClose ? closeBracketsKeymap : []), ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...(opts.autocomplete ? completionKeymap : []), indentWithTab]),
     EditorView.updateListener.of((u) => { if (u.docChanged) latest.current.onChange(u.state.doc.toString()); }),
   ];
