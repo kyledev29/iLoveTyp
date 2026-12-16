@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { PageRect } from "./controller";
+import { classifyLink, linkHref } from "./links";
 
 /**
  * Full-screen slide show. It clones the live preview SVG once and then only changes the
@@ -43,6 +44,8 @@ export function Presenter({ svg, pages, start, onClose }: { svg: SVGSVGElement; 
     for (const [k, v] of Object.entries({ x: p.x, y: p.y, width: p.w, height: p.h })) bg.current.setAttribute(k, String(v));
   }, [index, pages]);
 
+  const page = pages[index];
+
   const go = useCallback((d: number) => setIndex((i) => Math.min(Math.max(i + d, 0), pages.length - 1)), [pages.length]);
 
   useEffect(() => {
@@ -62,8 +65,22 @@ export function Presenter({ svg, pages, start, onClose }: { svg: SVGSVGElement; 
 
   return (
     <div role="dialog" aria-modal="true" aria-label={t("present.title")} className="fixed inset-0 z-[60] bg-black"
-      onClick={(e) => { const x = e.clientX / innerWidth; go(x < 0.33 ? -1 : 1); setHint(false); }}>
-      <div ref={host} className="absolute inset-0" />
+      onClick={(e) => {
+        const href = linkHref(e.target);
+        if (href !== null) { // links must not navigate the app away; only web links do anything here
+          e.preventDefault(); e.stopPropagation();
+          const l = classifyLink(href, "", () => false);
+          if (l.kind === "external") window.open(l.url, "_blank", "noopener,noreferrer");
+          return;
+        }
+        const x = e.clientX / innerWidth; go(x < 0.33 ? -1 : 1); setHint(false);
+      }}>
+      {/* The frame has exactly the page's aspect ratio and is centred, so the SVG has no letterbox margin where the neighbouring
+          pages of the stacked document (above/below) could show through, whatever the orientation of the screen. */}
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div ref={host} className="relative max-h-full max-w-full overflow-hidden"
+          style={page ? { aspectRatio: `${page.w} / ${page.h}`, width: `min(100vw, 100dvh * ${page.w / page.h})` } : { width: "100%", height: "100%" }} />
+      </div>
       <div className="pointer-events-none absolute bottom-3 right-4 rounded bg-black/60 px-2.5 py-1 text-sm text-white" aria-live="polite">
         {index + 1} / {pages.length}
       </div>

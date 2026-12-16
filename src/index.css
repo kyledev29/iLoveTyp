@@ -48,6 +48,9 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -
 .typst-preview .tsel { color: transparent; white-space: nowrap; line-height: 1; text-align: justify; text-align-last: justify; user-select: text; }
 .typst-preview .tsel::selection { color: transparent; background: rgb(59 130 246 / 0.35); }
 .typst-preview foreignObject { overflow: visible; }
+/* Links: typst.ts draws each link as <rect class="pseudo-link">, an invisible hit area. Its "fill: transparent" rule lives in the
+   <style> of a full SVG export, which the live-diff DOM never carries, so the rect fell back to the default black fill. */
+.pseudo-link { fill: transparent; cursor: pointer; pointer-events: all; }
 /* Invert the preview pages in dark mode (optional setting). */
 .dark .typst-preview.invert .stage { filter: invert(0.92) hue-rotate(180deg); }
 

@@ -11,6 +11,7 @@ import { getCompiler } from "../compiler/client";
 import type { Diagnostic, FileData, MissingPackageInfo } from "../compiler/protocol";
 import { PreviewController } from "../preview/controller";
 import { Presenter } from "../preview/Presenter";
+import { classifyLink, linkHref } from "../preview/links";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { SvgPreview } from "../editor/SvgPreview";
 import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
@@ -244,6 +245,24 @@ export default function EditorPage({ id }: { id: string }) {
     if (path === activeRef.current) applyJump();
   };
   useEffect(applyJump, [active]);
+
+  /** Clicks on links inside the rendered document: project files open in the editor instead of being fetched from the site. */
+  const onPreviewClick = (e: React.MouseEvent) => {
+    const href = linkHref(e.target);
+    if (href === null) return;
+    e.preventDefault(); // never let the browser resolve a project path against the app's URL
+    const target = classifyLink(href, mainRef.current, (p) => contents.current.has(p));
+    if (target.kind === "file") openFile(target.path);
+    else if (target.kind === "external") window.open(target.url, "_blank", "noopener,noreferrer");
+    else if (target.kind === "page") {
+      const c = ctrl.current, svg = c?.svgElement, box = scroller.current, r = c?.pages[target.page - 1];
+      if (!c || !svg || !box || !r) return;
+      const vb = svg.viewBox.baseVal, rect = svg.getBoundingClientRect();
+      if (!vb.width) return;
+      const k = rect.width / vb.width;
+      box.scrollTo({ top: box.scrollTop + (rect.top - box.getBoundingClientRect().top) + (r.y + target.y) * k - 24, behavior: "smooth" });
+    } else if (href.trim() && !href.trim().startsWith("#")) setNotice(t("editor.status.linkMissing", { target: href.trim() }));
+  };
 
   const closeTab = (path: string) => {
     setTabs((ts) => {
@@ -683,7 +702,7 @@ export default function EditorPage({ id }: { id: string }) {
                 </span>
               </div>
               <div ref={scroller} className={`min-h-0 flex-1 overflow-auto bg-sunken ${mobile ? "p-2" : "p-4"}`}>
-                <div ref={pageHost} className={`typst-preview ${settings.invertPreview ? "invert" : ""}`} />
+                <div ref={pageHost} onClick={onPreviewClick} className={`typst-preview ${settings.invertPreview ? "invert" : ""}`} />
               </div>
               {!previewMain && engine === "ready" && <p className="absolute inset-0 top-0 flex items-center justify-center p-6 text-center text-sm text-muted">{t("editor.status.noMain")}</p>}
               {engine !== "ready" && (
