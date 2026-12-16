@@ -14,8 +14,9 @@ import { Presenter } from "../preview/Presenter";
 import { CodeEditor, type CodeEditorHandle } from "../editor/CodeEditor";
 import { SvgPreview } from "../editor/SvgPreview";
 import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
-import { cycleHeading, gotoLine, headingLevelAt, insertAtCursor, setHeading, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
+import { cycleHeading, gotoLine, headingLevelAt, insertAtCursor, insertBlock, setHeading, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
 import { HeadingControl } from "../editor/HeadingControl";
+import { ASSETS_DIR, assetName, convertToPng, isInsertableImage, relativePath, snippetFor, uniqueName } from "../editor/paste";
 import { FileTree } from "../editor/FileTree";
 import { OutlinePanel, type OutlineMemory } from "../editor/OutlinePanel";
 import { ProblemsPanel, SearchPanel } from "../editor/panels";
@@ -330,6 +331,29 @@ export default function EditorPage({ id }: { id: string }) {
     await refreshTree();
     scheduleCompile();
   };
+  /**
+   * Files pasted or dropped into the editor: stored in /assets (created on demand, names kept unique) and inserted at
+   * the cursor as an image, or as a link for anything that is not an image, on a line of their own.
+   */
+  const pasteFiles = async (list: File[], at: number | null) => {
+    const path = activeRef.current;
+    if (!path || !(isTyp || isMd)) return;
+    const lang = isMd ? "markdown" : "typst";
+    const blocks: string[] = [];
+    try {
+      const taken = new Set((await listTree(id)).files.map((f) => f.path));
+      for (let file of list) {
+        if (file.type.startsWith("image/") && !isInsertableImage(assetName(file.name, file.type))) file = (await convertToPng(file)) ?? file;
+        const dest = `${ASSETS_DIR}/${uniqueName(assetName(file.name, file.type), (n) => taken.has(`${ASSETS_DIR}/${n}`))}`;
+        taken.add(dest);
+        await putFile(dest, decodeFile(dest, new Uint8Array(await file.arrayBuffer())));
+        blocks.push(snippetFor(lang, relativePath(path, dest), isInsertableImage(dest)));
+      }
+    } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
+    await refreshTree();
+    const v = view();
+    if (blocks.length && v && activeRef.current === path) insertBlock(v, lang, blocks.join(lang === "markdown" ? "\n\n" : "\n"), at ?? undefined);
+  };
   const requestUpload = (dir: string) => { uploadDir.current = dir; uploadInput.current?.click(); };
 
   const replaceAll = (changes: [string, string][]) => {
@@ -640,7 +664,7 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
                   : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>

@@ -2,6 +2,7 @@ import { EditorSelection, type EditorState, type TransactionSpec } from "@codemi
 import type { EditorView } from "@codemirror/view";
 import { computeFormat, type FmtKind, type FmtLang } from "./format";
 import { cycleTarget, headingMarker, parseHeading } from "./heading";
+import { placeBlock } from "./paste";
 
 /**
  * Transaction that toggles bold / italic / underline on every selection range (see format.ts for the rules).
@@ -91,10 +92,27 @@ export function setHeading(view: EditorView, lang: FmtLang, level: number) {
   view.focus();
 }
 
-/** The Heading button: text → H1 → H2 → H3 → text. */
+/** The Heading button: text → H3 → H2 → H1 → text. */
 export function cycleHeading(view: EditorView, lang: FmtLang) {
   const cur = parseHeading(view.state.doc.lineAt(view.state.selection.main.from).text, lang)?.level ?? 0;
   setHeading(view, lang, cycleTarget(cur));
+}
+
+/**
+ * Inserts a block of markup (an image, say) on its own line(s). With `at` it goes there, otherwise it replaces the
+ * selection. The cursor ends up on the line after it.
+ */
+export function insertBlock(view: EditorView, lang: FmtLang, block: string, at?: number) {
+  const doc = view.state.doc;
+  const sel = view.state.selection.main;
+  const from = at === undefined ? sel.from : Math.min(at, doc.length);
+  const to = at === undefined ? sel.to : from;
+  const res = placeBlock(
+    view.state.sliceDoc(Math.max(0, from - 200), from), view.state.sliceDoc(to, to + 200),
+    block, lang === "markdown" ? 2 : 1, from === 0, to === doc.length,
+  );
+  view.dispatch({ changes: { from, to, insert: res.insert }, selection: EditorSelection.cursor(from + res.cursor), userEvent: "input.paste", scrollIntoView: true });
+  view.focus();
 }
 
 /** Adds or removes a line prefix such as "= ", "- " or "+ " on every selected line. */

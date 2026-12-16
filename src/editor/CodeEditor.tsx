@@ -9,6 +9,7 @@ import { tags as t } from "@lezer/highlight";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { langOf, loadLanguage } from "./languages";
 import { toggleFormat } from "./commands";
+import { shouldTakeFiles } from "./paste";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -91,15 +92,17 @@ interface Props {
   onChange: (text: string) => void;
   /** The cursor moved, the text changed or another file was loaded (the toolbar shows the heading level). */
   onSelection?: () => void;
+  /** Files pasted or dropped into the editor. `at` is the drop position, null for a paste. Absent: the editor does not take files. */
+  onFiles?: (files: File[], at: number | null) => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, diagnostics, initial, onSelection });
-  latest.current = { onChange, diagnostics, initial, onSelection };
+  const latest = useRef({ onChange, diagnostics, initial, onSelection, onFiles });
+  latest.current = { onChange, diagnostics, initial, onSelection, onFiles };
   const shownKey = useRef<string | null>(null);
   const optsKey = JSON.stringify(opts);
   const kind = langOf(path);
@@ -127,6 +130,23 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     opts.wrap ? EditorView.lineWrapping : [],
     theme,
     EditorView.theme({ "&": { fontSize: `${opts.fontSize}px` } }),
+    // Pasted or dropped files are stored in the project and inserted by the page (see Editor.tsx).
+    EditorView.domEventHandlers({
+      paste(e) {
+        const files = Array.from(e.clipboardData?.files ?? []);
+        if (!latest.current.onFiles || !shouldTakeFiles(files.map((f) => f.name), e.clipboardData?.getData("text/plain") ?? "")) return false;
+        e.preventDefault();
+        latest.current.onFiles(files, null);
+        return true;
+      },
+      drop(e, v) {
+        const files = Array.from(e.dataTransfer?.files ?? []);
+        if (!files.length || !latest.current.onFiles) return false;
+        e.preventDefault();
+        latest.current.onFiles(files, v.posAtCoords({ x: e.clientX, y: e.clientY }) ?? v.state.selection.main.head);
+        return true;
+      },
+    }),
     // Ctrl/Cmd+B, I, U. Highest precedence: the default keymaps already use Mod-i (select parent) and Mod-u (undo selection).
     kind === "typst" || kind === "markdown" ? Prec.highest(keymap.of([
       { key: "Mod-b", run: (v) => { toggleFormat(v, "bold", kind); return true; }, preventDefault: true },

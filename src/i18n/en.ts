@@ -350,7 +350,7 @@ export const en = {
     toolbar: {
       bold: "Bold", italic: "Italic", underline: "Underline", heading: "Heading", bullets: "Bulleted list",
       numbers: "Numbered list", math: "Math", code: "Code", reference: "Reference",
-      headingCycle: "Heading (text → H1 – H3 → text)", headingMenu: "Heading style", normalText: "Normal text", headingLevel: "Heading {level}",
+      headingCycle: "Heading (text → H3 → H2 → H1 → text)", headingMenu: "Heading style", normalText: "Normal text", headingLevel: "Heading {level}",
     },
     status: {
       loadingEngine: "Loading the Typst engine…", loadingHint: "The first start downloads about 27 MB. It is cached for offline use afterwards.",
@@ -360,7 +360,7 @@ export const en = {
       noFile: "No file is open. Pick one in the Files panel.",
       noMain: "No .typ file to preview. Create one in the Files panel.",
       previewing: "Preview: {name}", previewingPinned: "Preview: {name} (pinned)",
-      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}",
+      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}", pasteFailed: "Could not add the pasted file: {message}",
     },
     svg: { label: "{name} · live preview", invalid: "Invalid SVG: {message}", empty: "Nothing to preview yet." },
     md: { label: "{name} · Markdown preview", empty: "Nothing to preview yet. Start typing on the left." },

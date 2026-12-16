@@ -1,6 +1,6 @@
 import type { FmtLang } from "./format";
 
-/** The Heading button cycles text → H1 → H3 → text; the drop-down reaches H1 – H6. */
+/** The Heading button cycles text → H3 → H1 → text; the drop-down reaches H1 – H6. */
 export const CYCLE_MAX = 3;
 export const MAX_LEVEL = 6;
 
@@ -17,7 +17,9 @@ export function parseHeading(line: string, lang: FmtLang): { level: number; star
 
 export const headingMarker = (lang: FmtLang, level: number) => (lang === "typst" ? "=" : "#").repeat(level) + " ";
 
-/** Next level for the Heading button: text → H1 → H2 → H3 → text. H4 – H6 also go back to text. */
+/** Next level for the Heading button: text → H3 → H2 → H1 → text. H4 – H6 continue downwards to H3. */
 export function cycleTarget(level: number): number {
-  return level >= CYCLE_MAX ? 0 : level + 1;
+  if (level <= 0) return CYCLE_MAX;
+  if (level > CYCLE_MAX) return CYCLE_MAX;
+  return level - 1;
 }
