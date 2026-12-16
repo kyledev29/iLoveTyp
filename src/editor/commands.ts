@@ -91,20 +91,10 @@ export function setHeading(view: EditorView, lang: FmtLang, level: number) {
   view.focus();
 }
 
-/** Where the Heading button's cycle is heading, so H3 knows whether it is going up or down. */
-const cycleMemory = new WeakMap<object, { line: number; level: number; dir: 1 | -1 }>();
-
-/** The Heading button: text → H1 → H2 → H3 → H4 → H3 → H2 → H1 → H2 … */
+/** The Heading button: text → H1 → H2 → H3 → text. */
 export function cycleHeading(view: EditorView, lang: FmtLang) {
-  const line = view.state.doc.lineAt(view.state.selection.main.from);
-  const cur = parseHeading(line.text, lang)?.level ?? 0;
-  const m = cycleMemory.get(view);
-  // The remembered direction only applies if the line is still where the cycle left it.
-  const next = cycleTarget(cur, m && m.line === line.number && m.level === cur ? m.dir : 1);
-  const tr = headingTransaction(view.state, lang, next.level);
-  if (tr) view.dispatch(tr);
-  cycleMemory.set(view, { line: line.number, level: next.level, dir: next.dir });
-  view.focus();
+  const cur = parseHeading(view.state.doc.lineAt(view.state.selection.main.from).text, lang)?.level ?? 0;
+  setHeading(view, lang, cycleTarget(cur));
 }
 
 /** Adds or removes a line prefix such as "= ", "- " or "+ " on every selected line. */
