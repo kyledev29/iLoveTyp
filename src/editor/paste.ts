@@ -92,3 +92,8 @@ export function shouldTakeFiles(names: string[], text: string): boolean {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   return lines.every((l) => names.includes(l));
 }
+
+/** Is a position inside a fenced code block (``` or ~~~), given all the text before it? Pasted markup would be wrong there. */
+export function insideCodeFence(textBefore: string): boolean {
+  return ((textBefore.match(/^[ \t]*(`{3,}|~{3,})/gm) ?? []).length % 2) === 1;
+}

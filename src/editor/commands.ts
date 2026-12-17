@@ -102,16 +102,32 @@ export function cycleHeading(view: EditorView, lang: FmtLang) {
  * Inserts a block of markup (an image, say) on its own line(s). With `at` it goes there, otherwise it replaces the
  * selection. The cursor ends up on the line after it.
  */
-export function insertBlock(view: EditorView, lang: FmtLang, block: string, at?: number) {
+export function insertBlock(view: EditorView, lang: FmtLang, block: string, at?: number, gap?: 1 | 2) {
   const doc = view.state.doc;
   const sel = view.state.selection.main;
   const from = at === undefined ? sel.from : Math.min(at, doc.length);
   const to = at === undefined ? sel.to : from;
   const res = placeBlock(
     view.state.sliceDoc(Math.max(0, from - 200), from), view.state.sliceDoc(to, to + 200),
-    block, lang === "markdown" ? 2 : 1, from === 0, to === doc.length,
+    block, gap ?? (lang === "markdown" ? 2 : 1), from === 0, to === doc.length,
   );
   view.dispatch({ changes: { from, to, insert: res.insert }, selection: EditorSelection.cursor(from + res.cursor), userEvent: "input.paste", scrollIntoView: true });
+  view.focus();
+}
+
+/**
+ * Puts converted pasted markup in place of the range `from`–`to`: block content (a table, a heading …) on lines of its own,
+ * anything else straight into the text.
+ */
+export function insertMarkup(view: EditorView, res: { text: string; block: boolean }, from: number, to: number) {
+  const doc = view.state.doc;
+  from = Math.min(from, doc.length); to = Math.min(Math.max(to, from), doc.length);
+  if (!res.block) {
+    view.dispatch({ changes: { from, to, insert: res.text }, selection: EditorSelection.cursor(from + res.text.length), userEvent: "input.paste", scrollIntoView: true });
+  } else {
+    const r = placeBlock(view.state.sliceDoc(Math.max(0, from - 200), from), view.state.sliceDoc(to, to + 200), res.text, 2, from === 0, to === doc.length);
+    view.dispatch({ changes: { from, to, insert: r.insert }, selection: EditorSelection.cursor(from + r.cursor), userEvent: "input.paste", scrollIntoView: true });
+  }
   view.focus();
 }
 

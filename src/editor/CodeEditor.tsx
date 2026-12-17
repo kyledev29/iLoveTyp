@@ -8,8 +8,9 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { tags as t } from "@lezer/highlight";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { langOf, loadLanguage } from "./languages";
-import { toggleFormat } from "./commands";
-import { shouldTakeFiles } from "./paste";
+import { insertMarkup, toggleFormat } from "./commands";
+import { shouldTakeFiles, insideCodeFence, relativePath } from "./paste";
+import { fetchImages, prepareHtml, renderPrepared } from "./clipboard";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -94,19 +95,23 @@ interface Props {
   onSelection?: () => void;
   /** Files pasted or dropped into the editor. `at` is the drop position, null for a paste. Absent: the editor does not take files. */
   onFiles?: (files: File[], at: number | null) => void;
+  /** Stores pictures that came with pasted rich text; per file the project path it was stored at, or null. Absent: pictures stay links. */
+  onImages?: (files: File[]) => Promise<(string | null)[]>;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles, onImages }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, diagnostics, initial, onSelection, onFiles });
-  latest.current = { onChange, diagnostics, initial, onSelection, onFiles };
+  const latest = useRef({ onChange, diagnostics, initial, onSelection, onFiles, onImages, path });
+  latest.current = { onChange, diagnostics, initial, onSelection, onFiles, onImages, path };
   const shownKey = useRef<string | null>(null);
   const optsKey = JSON.stringify(opts);
   const kind = langOf(path);
   const language = useRef(new Compartment());
+  /** Ctrl/Cmd+Shift+V was pressed: the next paste is plain text, whatever else the clipboard holds. */
+  const plainPaste = useRef(false);
 
   useImperativeHandle(ref, () => ({
     view: () => view.current,
@@ -132,11 +137,52 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     EditorView.theme({ "&": { fontSize: `${opts.fontSize}px` } }),
     // Pasted or dropped files are stored in the project and inserted by the page (see Editor.tsx).
     EditorView.domEventHandlers({
-      paste(e) {
+      keydown(e) {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "v") { plainPaste.current = true; setTimeout(() => { plainPaste.current = false; }, 1000); }
+        return false;
+      },
+      paste(e, v) {
         const files = Array.from(e.clipboardData?.files ?? []);
-        if (!latest.current.onFiles || !shouldTakeFiles(files.map((f) => f.name), e.clipboardData?.getData("text/plain") ?? "")) return false;
+        if (latest.current.onFiles && shouldTakeFiles(files.map((f) => f.name), e.clipboardData?.getData("text/plain") ?? "")) {
+          e.preventDefault();
+          latest.current.onFiles(files, null);
+          return true;
+        }
+        // Rich text (a spreadsheet range, a web page, a Word or Docs selection) becomes real markup: a table, a heading, a list …
+        if (plainPaste.current) { plainPaste.current = false; return false; }
+        if (kind !== "typst" && kind !== "markdown") return false;
+        const html = e.clipboardData?.getData("text/html");
+        const sel = v.state.selection;
+        if (!html || sel.ranges.length !== 1) return false;
+        const { from, to } = sel.main;
+        if (insideCodeFence(v.state.sliceDoc(0, from))) return false;
+        const prep = prepareHtml(html);
+        if (!prep) return false;
+        const ctxAt = (a: number, b: number) => ({ before: v.state.sliceDoc(Math.max(0, a - 200), a), after: v.state.sliceDoc(b, Math.min(v.state.doc.length, b + 200)) });
+
+        const res = renderPrepared(prep, kind, ctxAt(from, to));
+        if (!res) return false;
         e.preventDefault();
-        latest.current.onFiles(files, null);
+        if (!prep.images.length || !latest.current.onImages) { insertMarkup(v, res, from, to); return true; }
+
+        // Pictures: fetch them and store them in the project first, so they can be inserted as real images. What cannot
+        // be fetched stays a link or its alt text.
+        const startDoc = v.state.doc, key = shownKey.current, store = latest.current.onImages, docPath = latest.current.path;
+        void (async () => {
+          const got = await fetchImages(prep.images);
+          const files = new Map<string, string>();
+          if (got.size) {
+            const entries = [...got];
+            const paths = await store(entries.map(([, f]) => f)).catch(() => entries.map(() => null));
+            entries.forEach(([src], i) => { const p = paths[i]; if (p) files.set(src, relativePath(docPath, p)); });
+          }
+          if (view.current !== v || shownKey.current !== key) return; // another file is open now
+          // Typing during the download changed the text: then the paste goes to the cursor instead of replacing the old range.
+          const same = v.state.doc === startDoc;
+          const a = same ? from : v.state.selection.main.head, b = same ? to : a;
+          const final = renderPrepared(prep, kind, ctxAt(a, b), files) ?? res;
+          insertMarkup(v, final, a, b);
+        })();
         return true;
       },
       drop(e, v) {

@@ -354,6 +354,14 @@ export default function EditorPage({ id }: { id: string }) {
    * Files pasted or dropped into the editor: stored in /assets (created on demand, names kept unique) and inserted at
    * the cursor as an image, or as a link for anything that is not an image, on a line of their own.
    */
+  /** Stores one file in /assets under a name that is not taken yet; returns its path in the project. */
+  const storeFile = async (file: File, taken: Set<string>): Promise<string> => {
+    if (file.type.startsWith("image/") && !isInsertableImage(assetName(file.name, file.type))) file = (await convertToPng(file)) ?? file;
+    const dest = `${ASSETS_DIR}/${uniqueName(assetName(file.name, file.type), (n) => taken.has(`${ASSETS_DIR}/${n}`))}`;
+    taken.add(dest);
+    await putFile(dest, decodeFile(dest, new Uint8Array(await file.arrayBuffer())));
+    return dest;
+  };
   const pasteFiles = async (list: File[], at: number | null) => {
     const path = activeRef.current;
     if (!path || !(isTyp || isMd)) return;
@@ -361,17 +369,32 @@ export default function EditorPage({ id }: { id: string }) {
     const blocks: string[] = [];
     try {
       const taken = new Set((await listTree(id)).files.map((f) => f.path));
-      for (let file of list) {
-        if (file.type.startsWith("image/") && !isInsertableImage(assetName(file.name, file.type))) file = (await convertToPng(file)) ?? file;
-        const dest = `${ASSETS_DIR}/${uniqueName(assetName(file.name, file.type), (n) => taken.has(`${ASSETS_DIR}/${n}`))}`;
-        taken.add(dest);
-        await putFile(dest, decodeFile(dest, new Uint8Array(await file.arrayBuffer())));
+      for (const file of list) {
+        const dest = await storeFile(file, taken);
         blocks.push(snippetFor(lang, relativePath(path, dest), isInsertableImage(dest)));
       }
     } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
     await refreshTree();
     const v = view();
     if (blocks.length && v && activeRef.current === path) insertBlock(v, lang, blocks.join(lang === "markdown" ? "\n\n" : "\n"), at ?? undefined);
+  };
+  /**
+   * Pictures found in pasted rich text: each is stored in /assets. The result has, per file, the path it was stored at,
+   * or null when it could not be stored (the pasted markup then keeps a link or the alt text for it).
+   */
+  const storeImages = async (list: File[]): Promise<(string | null)[]> => {
+    const out: (string | null)[] = [];
+    try {
+      const taken = new Set((await listTree(id)).files.map((f) => f.path));
+      for (const file of list) {
+        try {
+          const dest = await storeFile(file, taken);
+          out.push(isInsertableImage(dest) ? dest : null);
+        } catch { out.push(null); }
+      }
+      await refreshTree();
+    } catch { return list.map(() => null); }
+    return out;
   };
   const requestUpload = (dir: string) => { uploadDir.current = dir; uploadInput.current?.click(); };
 
@@ -683,7 +706,7 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
                   : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} onImages={isTyp || isMd ? storeImages : undefined} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>
