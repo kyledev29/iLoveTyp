@@ -1,3 +1,4 @@
+import { spliceMarkup, type Pasted } from "./clipboard/spans";
 import { EditorSelection, type EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { computeFormat, type FmtKind, type FmtLang } from "./format";
@@ -119,15 +120,12 @@ export function insertBlock(view: EditorView, lang: FmtLang, block: string, at?:
  * Puts converted pasted markup in place of the range `from`–`to`: block content (a table, a heading …) on lines of its own,
  * anything else straight into the text.
  */
-export function insertMarkup(view: EditorView, res: { text: string; block: boolean }, from: number, to: number) {
+export function insertMarkup(view: EditorView, lang: FmtLang, res: Pasted, from: number, to: number) {
   const doc = view.state.doc;
   from = Math.min(from, doc.length); to = Math.min(Math.max(to, from), doc.length);
-  if (!res.block) {
-    view.dispatch({ changes: { from, to, insert: res.text }, selection: EditorSelection.cursor(from + res.text.length), userEvent: "input.paste", scrollIntoView: true });
-  } else {
-    const r = placeBlock(view.state.sliceDoc(Math.max(0, from - 200), from), view.state.sliceDoc(to, to + 200), res.text, 2, from === 0, to === doc.length);
-    view.dispatch({ changes: { from, to, insert: r.insert }, selection: EditorSelection.cursor(from + r.cursor), userEvent: "input.paste", scrollIntoView: true });
-  }
+  // The text is only looked at when block content comes in: inside `*…*` it needs the delimiters closed and reopened around it.
+  const sp = spliceMarkup(res.block ? doc.toString() : "", from, to, res, lang);
+  view.dispatch({ changes: { from: sp.from, to: sp.to, insert: sp.insert }, selection: EditorSelection.cursor(sp.from + sp.cursor), userEvent: "input.paste", scrollIntoView: true });
   view.focus();
 }
 

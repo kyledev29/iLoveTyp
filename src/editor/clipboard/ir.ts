@@ -72,3 +72,16 @@ function visit(blocks: Block[], fn: (n: Inline) => void): void {
     else if (b.t === "table") for (const r of b.rows) for (const c of r.cells) visit(c.c, fn);
   }
 }
+
+/** Removes the given marks, keeping their content (inside `*…*`, a pasted bold word must not carry `*` of its own). */
+export function stripMarks(blocks: Block[], kinds: readonly Mark[]): void {
+  if (!kinds.length) return;
+  const un = (c: Inline[]): Inline[] => c.flatMap((n): Inline[] =>
+    n.t === "mark" ? (kinds.includes(n.k) ? un(n.c) : [{ ...n, c: un(n.c) }]) : n.t === "link" ? [{ ...n, c: un(n.c) }] : [n]);
+  for (const b of blocks) {
+    if (b.t === "p" || b.t === "h") b.c = un(b.c);
+    else if (b.t === "quote") stripMarks(b.c, kinds);
+    else if (b.t === "list") for (const it of b.items) stripMarks(it, kinds);
+    else if (b.t === "table") for (const r of b.rows) for (const c of r.cells) stripMarks(c.c, kinds);
+  }
+}

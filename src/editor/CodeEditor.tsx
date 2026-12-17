@@ -11,6 +11,7 @@ import { langOf, loadLanguage } from "./languages";
 import { insertMarkup, toggleFormat } from "./commands";
 import { shouldTakeFiles, insideCodeFence, relativePath } from "./paste";
 import { fetchImages, prepareHtml, renderPrepared } from "./clipboard";
+import { marksAt } from "./clipboard/spans";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -160,10 +161,11 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
         if (!prep) return false;
         const ctxAt = (a: number, b: number) => ({ before: v.state.sliceDoc(Math.max(0, a - 200), a), after: v.state.sliceDoc(b, Math.min(v.state.doc.length, b + 200)) });
 
-        const res = renderPrepared(prep, kind, ctxAt(from, to));
+        const insideAt = (a: number) => marksAt(v.state.sliceDoc(Math.max(0, a - 20000), a), a - Math.max(0, a - 20000), kind);
+        const res = renderPrepared(prep, kind, ctxAt(from, to), undefined, insideAt(from));
         if (!res) return false;
         e.preventDefault();
-        if (!prep.images.length || !latest.current.onImages) { insertMarkup(v, res, from, to); return true; }
+        if (!prep.images.length || !latest.current.onImages) { insertMarkup(v, kind, res, from, to); return true; }
 
         // Pictures: fetch them and store them in the project first, so they can be inserted as real images. What cannot
         // be fetched stays a link or its alt text.
@@ -180,8 +182,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
           // Typing during the download changed the text: then the paste goes to the cursor instead of replacing the old range.
           const same = v.state.doc === startDoc;
           const a = same ? from : v.state.selection.main.head, b = same ? to : a;
-          const final = renderPrepared(prep, kind, ctxAt(a, b), files) ?? res;
-          insertMarkup(v, final, a, b);
+          const final = renderPrepared(prep, kind, ctxAt(a, b), files, insideAt(a)) ?? res;
+          insertMarkup(v, kind, final, a, b);
         })();
         return true;
       },

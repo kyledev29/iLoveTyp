@@ -1,5 +1,5 @@
 import type { FmtLang } from "../format";
-import { attachImages, imageSources, isRich, type Block } from "./ir";
+import { attachImages, imageSources, isRich, stripMarks, type Block, type Mark } from "./ir";
 import { parseHtml } from "./parse";
 import { sanitizeHtml } from "./sanitize";
 import { blocksMd, inlineMd } from "./markdown";
@@ -17,6 +17,8 @@ export interface Converted {
   text: string;
   /** Block-level content (table, heading, list, a lone image …): it goes on lines of its own. Otherwise it is text for the cursor. */
   block: boolean;
+  /** For block content that is only text and images: the same on a single line, for use inside `*…*` and `_…_`. */
+  flat?: string;
 }
 
 /** Clipboard HTML that is worth converting, read but not yet rendered. */
@@ -70,21 +72,32 @@ export function prepareHtml(html: string): Prepared | null {
  * Renders it as Typst or Markdown. `files` maps an image address to the path it was stored at (relative to the document);
  * an image missing from it is written as a link, or as its alt text.
  */
-export function renderPrepared(p: Prepared, lang: FmtLang, ctx: PasteContext = { before: "", after: "" }, files?: ReadonlyMap<string, string>): Converted | null {
+export function renderPrepared(p: Prepared, lang: FmtLang, ctx: PasteContext = { before: "", after: "" }, files?: ReadonlyMap<string, string>, inside: readonly Mark[] = []): Converted | null {
   try {
-    if (files?.size) attachImages(p.blocks, files);
-    const { blocks } = p;
+    const textOnly = p.blocks.every((b) => b.t === "p");
+    // Inside `*…*` / `_…_` the marks they apply are left out of text that is pasted in: its own `*` would close them.
+    const blocks = textOnly && inside.length ? structuredClone(p.blocks) : p.blocks;
+    if (textOnly && inside.length) stripMarks(blocks, inside);
+    if (files?.size) attachImages(blocks, files);
     const first = blocks[0];
     const loneImage = blocks.length === 1 && first.t === "p" && first.c.length === 1 && first.c[0].t === "img" && !!first.c[0].file;
 
+    const ser = (c: Extract<Block, { t: "p" }>["c"], lineStart: boolean, prev: string, next: string) => {
+      const base = { oneLine: false, lineStart, prev, next };
+      return lang === "typst" ? inlineTyp(c, base) : inlineMd(c, { ...base, table: false });
+    };
+    const prev = ctx.before.slice(-1), next = ctx.after.slice(0, 1);
+
     if (blocks.length === 1 && first.t === "p" && !loneImage) {
-      const lineStart = /(^|\n)[ \t]*$/.test(ctx.before);
-      const base = { oneLine: false, lineStart, prev: ctx.before.slice(-1), next: ctx.after.slice(0, 1) };
-      const text = lang === "typst" ? inlineTyp(first.c, base) : inlineMd(first.c, { ...base, table: false });
+      const text = ser(first.c, /(^|\n)[ \t]*$/.test(ctx.before), prev, next);
       return text ? { text, block: false } : null;
     }
     const text = lang === "typst" ? blocksTyp(blocks) : blocksMd(blocks);
-    return text ? { text, block: true } : null;
+    if (!text) return null;
+    const flat = textOnly
+      ? blocks.map((b, i) => ser((b as Extract<Block, { t: "p" }>).c, false, i === 0 ? prev : "", i === blocks.length - 1 ? next : "")).filter(Boolean).join(" ")
+      : undefined;
+    return { text, block: true, flat };
   } catch {
     return null;
   }

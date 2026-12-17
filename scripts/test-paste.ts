@@ -176,6 +176,87 @@ for (const c of cases) {
   console.log(`  ✓ an Excel range with a ${Math.round(exBig.length / 1000)} KB class attribute → ${sanitizeHtml(exBig).html.length} bytes`);
 }
 
+// ───────────────────────── pasting into the middle of *…* / _…_
+{
+  console.log("\n■ paste inside open delimiters");
+  const { spliceMarkup, marksAt, openSpansIn } = await import("../src/editor/clipboard/spans.ts");
+  const TABLE = `<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>`;
+
+  /** `|` marks the cursor. Returns the document after the paste, the way the editor does it. */
+  const paste = (docWithCursor: string, lang: "typst" | "markdown", html: string, files?: Map<string, string>) => {
+    const at = docWithCursor.indexOf("|");
+    const doc = docWithCursor.slice(0, at) + docWithCursor.slice(at + 1);
+    const prep = prepareHtml(html)!;
+    const res = renderPrepared(prep, lang, { before: doc.slice(Math.max(0, at - 200), at), after: doc.slice(at, at + 200) }, files, marksAt(doc, at, lang))!;
+    const sp = spliceMarkup(doc, at, at, res, lang);
+    return { out: doc.slice(0, sp.from) + sp.insert + doc.slice(sp.to), res, doc, at };
+  };
+  const ok = async (name: string, got: string, wants: string[], compile = true) => {
+    const errs = compile ? await typstErrors(got) : [];
+    const missing = wants.filter((w) => !got.includes(w));
+    if (missing.length || errs.length) fail(`${name}: ${missing.length ? "missing " + JSON.stringify(missing) : ""} ${errs.length ? "does not compile: " + errs.join("; ") : ""}\n${got}`);
+    else console.log(`  ✓ ${name}`);
+  };
+
+  // the bug itself: a block pasted the old way breaks the document
+  {
+    const r = paste("*STRUCTURE | OF THE REPORT*", "typst", TABLE);
+    const naive = r.doc.slice(0, r.at) + "\n\n" + r.res.text + "\n\n" + r.doc.slice(r.at);
+    if (!(await typstErrors(naive)).length) fail("the fixture does not reproduce the bug (a blank line inside *…* should not compile)");
+    else console.log("  ✓ reproduced: a table dropped between the asterisks does not compile");
+    await ok("table in *STRUCTURE | OF THE REPORT*", r.out, ["*STRUCTURE*\n\n#table(", ")\n\n*OF THE REPORT*"]);
+  }
+  await ok("cursor right after the opening *", paste("*|STRUCTURE*", "typst", TABLE).out, ["#table(", ")\n\n*STRUCTURE*"]);
+  if (paste("*|STRUCTURE*", "typst", TABLE).out.includes("**")) fail("an empty ** was left behind");
+  await ok("cursor right before the closing *", paste("*STRUCTURE |*", "typst", TABLE).out, ["*STRUCTURE*\n\n#table("]);
+  if (/\)\s*\*\s*$/.test(paste("*STRUCTURE |*", "typst", TABLE).out)) fail("a stray * was left after the table");
+  await ok("nested *_A | B_ C*", paste("*_A | B_ C*", "typst", TABLE).out, ["*_A_*\n\n#table(", ")\n\n*_B_ C*"]);
+  await ok("unclosed *STRUCTURE | (nothing after)", paste("*STRUCTURE |", "typst", TABLE).out, ["*STRUCTURE*\n\n#table("]);
+  await ok("heading and list inside _…_", paste("_Intro | tail_", "typst", `<h2>Title</h2><ul><li>a</li><li>b</li></ul>`).out, ["_Intro_\n\n== Title", "\n\n_tail_"]);
+
+  // text that can stay on one line is joined, and does not bring marks of its own that would close the outer ones
+  await ok("several paragraphs inside *…* become one line", paste("*STRUCTURE | OF THE REPORT*", "typst", `<p>one</p><p><b>two</b> three</p>`).out, ["*STRUCTURE one two three OF THE REPORT*"]);
+  await ok("pasted *bold* inside *…* has no * of its own", paste("*a | b*", "typst", `<b>X</b> and <i>y</i> and <code>c</code>`).out, ["*a X and _y_ and `c` b*"]);
+  await ok("pasted bold inside _…_ is kept (different mark)", paste("_a | b_", "typst", `<b>X</b> and <i>y</i>`).out, ["_a *X* and y b_"]);
+  {
+    const src = "https://x.test/p.png";
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    compiler.mapShadow("/assets/p.png", new Uint8Array(png));
+    const r = paste("*A | B*", "typst", `<img src="${src}" alt="x">`, new Map([[src, "assets/p.png"]]));
+    await ok("a lone image inside *…* stays on the line", r.out, ['*A #image("assets/p.png", alt: "x") B*']);
+  }
+
+  // not inside any delimiter: unchanged
+  for (const [name, d] of [["snake_case", "snake_case | rest"], ["a lone *", "2 * 3 | rest"], ["inside #strong[ ]", "#strong[ | ]"], ["after a // comment", "// *x\n|"], ["raw", "`*` | x"], ["a string argument", '#link("a*b") x |']] as const) {
+    const r = paste(d, "typst", TABLE);
+    const added = r.out.replace(r.doc, "");
+    if (/[*_]\s*\n\n#table/.test(r.out) && !/[*_]/.test(r.doc.replace(/snake_case/, ""))) fail(`${name}: delimiters were inserted: ${r.out}`);
+    if (!r.out.includes("#table(")) fail(`${name}: no table`);
+    else console.log(`  ✓ ${name}: no delimiter is added`);
+    void added;
+  }
+  for (const [d, want] of [['#link("a*b") x ', 0], ["`*` ", 0], ["// *x\n", 0], ["a_b *c ", 1], ["$a_b$ *c ", 1], ["*a _b ", 2], ["#strong[*a ", 1], ["#strong[ *a] ", 0], ["\\* x ", 0]] as const) {
+    const n = openSpansIn(d, "typst").length;
+    if (n !== want) fail(`typst spans in ${JSON.stringify(d)}: ${n}, expected ${want}`);
+  }
+  console.log("  ✓ the scanner ignores comments, raw text, math, strings, escapes, intraword _ and * and stops at [ ]");
+
+  // Markdown
+  {
+    const r = paste("**STRUCTURE | OF THE REPORT**", "markdown", TABLE);
+    const html = await marked.parse(r.out, { gfm: true });
+    if (!r.out.includes("**STRUCTURE**\n\n| ") || !r.out.includes("\n\n**OF THE REPORT**") || !html.includes("<table") || !html.includes("<p><strong>STRUCTURE</strong></p>") || !html.includes("<p><strong>OF THE REPORT</strong></p>")) fail("markdown **…** with a table: " + r.out + "\n" + html);
+    else console.log("  ✓ markdown: **STRUCTURE | OF THE REPORT** with a table → two bold parts around a real table");
+    const r2 = paste("*a | b*", "markdown", `<i>y</i> z`);
+    if (!r2.out.includes("*a y z b*")) fail("markdown: italic inside *…* should drop its own marks: " + r2.out);
+    const r3 = paste("***a | b***", "markdown", `<b>X</b> <i>y</i> z`);
+    if (!r3.out.includes("***a X y z b***")) fail("markdown: ***…*** strips bold and italic: " + r3.out);
+    const r4 = paste("snake_case and 2 * 3 | rest", "markdown", TABLE);
+    if (/[*_]\n\n\|/.test(r4.out)) fail("markdown: delimiters added without an open span: " + r4.out);
+    else console.log("  ✓ markdown: marks are dropped inside matching delimiters, nothing is added outside them");
+  }
+}
+
 // ───────────────────────── pictures: fetched, stored, inserted as images; link / alt text when that fails
 {
   console.log("\n■ pictures");
