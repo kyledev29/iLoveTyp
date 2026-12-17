@@ -1,4 +1,5 @@
 import type { Align, Block, Cell, Inline, List, Mark, TableRow } from "./ir";
+import { parseDecls, type Decls } from "./css";
 
 /*
  * HTML (as found on the clipboard: Excel, Google Sheets/Docs, Word, web pages …) → blocks.
@@ -9,10 +10,7 @@ import type { Align, Block, Cell, Inline, List, Mark, TableRow } from "./ir";
  * how Docs, Word and Excel express them (`font-weight:700` on a span, `.xl65 {font-weight:700}` in a <style>).
  */
 
-type Decls = Record<string, string>;
 type Eff = Partial<Record<Mark, boolean>>;
-
-const WANTED = ["font-weight", "font-style", "text-decoration", "text-decoration-line", "vertical-align", "display", "text-align", "mso-list", "mso-hide"];
 
 const SKIP = new Set(["script", "style", "noscript", "template", "head", "title", "meta", "link", "iframe", "object", "embed", "svg", "canvas", "video", "audio", "select", "option", "datalist", "textarea", "input", "button", "map", "colgroup", "col"]);
 const CONTAINER = new Set(["div", "section", "article", "header", "footer", "main", "nav", "aside", "form", "fieldset", "figure", "figcaption", "address", "center", "details", "summary", "dl", "dt", "dd", "body", "html", "hgroup", "legend", "caption", "tbody", "thead", "tfoot", "tr", "td", "th", "p"]);
@@ -20,26 +18,15 @@ const BLOCK_SELECTOR = "address,article,aside,blockquote,caption,center,details,
 
 const BLOCK_TAGS = new Set(BLOCK_SELECTOR.split(","));
 
-function parseDecls(text: string): Decls {
-  const out: Decls = {};
-  for (const part of text.split(";")) {
-    const i = part.indexOf(":");
-    if (i < 0) continue;
-    const k = part.slice(0, i).trim().toLowerCase();
-    if (WANTED.includes(k)) out[k] = part.slice(i + 1).replace(/!important/i, "").trim().toLowerCase();
-  }
-  return out;
-}
-
 /** The CSS properties that matter, from the document's own <style> sheets and an element's style attribute. */
 class Style {
   private byClass = new Map<string, { tag?: string; decls: Decls }[]>();
   private general: { sel: string; decls: Decls }[] = [];
 
-  constructor(doc: Document) {
-    // The <style> text is read here rather than through document.styleSheets: Office writes `<!-- … -->` and mso-* rules
+  constructor(cssText: string) {
+    // The CSS text is read here rather than through document.styleSheets: Office writes `<!-- … -->` and mso-* rules
     // that a CSS parser may drop together with the rules around them, and only a few properties matter anyway.
-    const css = Array.from(doc.querySelectorAll("style")).map((e) => e.textContent ?? "").join("\n")
+    const css = cssText
       .replace(/<!--|-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/@[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "").replace(/@[^{;]*;/g, "");
     const SIMPLE = /^([a-z][a-z0-9]*)?\.(-?[_a-zA-Z][\w-]*)$/i;
@@ -408,7 +395,12 @@ export function walkBlocks(parent: Element, eff: Eff, S: Style): Block[] {
   return blocks;
 }
 
-export function parseHtml(html: string): Block[] {
+/**
+ * @param css the page's stylesheets when they were taken out of the HTML beforehand (sanitizeHtml); any `<style>`
+ *            left in the HTML is read as well
+ */
+export function parseHtml(html: string, css = ""): Block[] {
   const doc = new DOMParser().parseFromString(html, "text/html");
-  return walkBlocks(doc.body, {}, new Style(doc));
+  const inDoc = Array.from(doc.querySelectorAll("style")).map((e) => e.textContent ?? "").join("\n");
+  return walkBlocks(doc.body, {}, new Style(css + "\n" + inDoc));
 }

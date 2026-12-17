@@ -3,7 +3,11 @@
  * project by the editor. Whatever cannot be fetched (the site refuses cross-origin requests, a timeout, not an image …)
  * is simply absent from the result, and the markup keeps a link or the alt text for it.
  */
-export interface FetchOpts { timeoutMs?: number; maxBytes?: number; maxImages?: number }
+export interface FetchOpts {
+  timeoutMs?: number; maxBytes?: number; maxImages?: number;
+  /** Stand-in address → the real data: URI it stands for (pictures embedded in the pasted HTML). */
+  inline?: ReadonlyMap<string, string>;
+}
 
 /** Recognises the image formats by their first bytes, since servers and data URLs are often wrong about the type. */
 function sniff(b: Uint8Array): string | null {
@@ -34,7 +38,7 @@ export async function fetchImages(srcs: string[], o: FetchOpts = {}): Promise<Ma
 
   const one = async (src: string) => {
     try {
-      const res = await fetch(src, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+      const res = await fetch(o.inline?.get(src) ?? src, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
       if (!res.ok) return;
       if (Number(res.headers.get("content-length")) > maxBytes) return;
       const bytes = new Uint8Array(await res.arrayBuffer());

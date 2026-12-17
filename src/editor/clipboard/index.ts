@@ -1,6 +1,7 @@
 import type { FmtLang } from "../format";
 import { attachImages, imageSources, isRich, type Block } from "./ir";
 import { parseHtml } from "./parse";
+import { sanitizeHtml } from "./sanitize";
 import { blocksMd, inlineMd } from "./markdown";
 import { blocksTyp, inlineTyp } from "./typst";
 
@@ -23,19 +24,43 @@ export interface Prepared {
   blocks: Block[];
   /** The pictures in it (http(s) and data: addresses), which the editor may fetch and store before rendering. */
   images: string[];
+  /** The pictures embedded as data: URIs, by the short stand-in address used for them in `blocks` and `images`. */
+  inline: Map<string, string>;
 }
 
-const MAX_HTML = 4_000_000;
+/**
+ * Limits. Clipboard HTML is mostly noise: embedded base64 pictures are taken out before parsing (see below), then
+ * attributes and styles nobody reads are stripped (sanitize.ts). Only what is left counts against the limit.
+ */
+const MAX_RAW = 256_000_000;
+const MAX_MARKUP = 24_000_000;
+
+/** `data:image/…` addresses (base64 or not), however long. */
+const DATA_IMAGE = /data:image\/[\w.+-]+(?:;[\w=.-]+)*,[^"'()>\s]+/gi;
+
+/** Replaces every embedded picture with a short stand-in, so the parser and the DOM never carry megabytes of base64. */
+function extractDataImages(html: string): { html: string; inline: Map<string, string> } {
+  const inline = new Map<string, string>();
+  const out = html.replace(DATA_IMAGE, (uri) => {
+    const key = `data:image/x-pasted;id=${inline.size}`;
+    inline.set(key, uri);
+    return key;
+  });
+  return { html: out, inline };
+}
 
 /**
  * Reads the `text/html` of the clipboard. Null when it says nothing that plain text does not (a code editor's coloured
  * spans, a plain selection), so the ordinary text paste applies.
  */
 export function prepareHtml(html: string): Prepared | null {
-  if (!html || html.length > MAX_HTML) return null;
+  if (!html || html.length > MAX_RAW) return null;
   try {
-    const blocks = parseHtml(html);
-    return blocks.length && isRich(blocks) ? { blocks, images: imageSources(blocks) } : null;
+    const { html: noPictures, inline } = extractDataImages(html);
+    const { html: markup, css } = sanitizeHtml(noPictures); // only what the converter reads is left, often a tenth of the size
+    if (markup.length > MAX_MARKUP) return null;
+    const blocks = parseHtml(markup, css);
+    return blocks.length && isRich(blocks) ? { blocks, images: imageSources(blocks), inline } : null;
   } catch {
     return null;
   }

@@ -169,7 +169,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
         // be fetched stays a link or its alt text.
         const startDoc = v.state.doc, key = shownKey.current, store = latest.current.onImages, docPath = latest.current.path;
         void (async () => {
-          const got = await fetchImages(prep.images);
+          const got = await fetchImages(prep.images, { inline: prep.inline });
           const files = new Map<string, string>();
           if (got.size) {
             const entries = [...got];

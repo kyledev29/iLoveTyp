@@ -9,7 +9,7 @@ import { JSDOM } from "jsdom";
 const dom = new JSDOM("");
 (globalThis as any).DOMParser = dom.window.DOMParser;
 
-const { htmlToMarkup } = await import("../src/editor/clipboard/index.ts");
+const { htmlToMarkup, prepareHtml, renderPrepared, fetchImages } = await import("../src/editor/clipboard/index.ts");
 const { marked } = await import("marked");
 
 // ── the Typst compiler, in Node
@@ -96,6 +96,12 @@ cases.push({ name: "inline: line start escapes (cursor at line start)", html: `<
 cases.push({ name: "inline: text that looks like markup at line start", html: `<span>- item </span><a href="https://e.co/">x</a>`, typ: ["\\- item"], md: ["\\- item"], block: false, ctx: { before: "\n", after: "" } });
 cases.push({ name: "inline: next to a letter in the document", html: `<b>bold</b>`, typ: ["#strong[bold]"], md: ["**bold**"], block: false, ctx: { before: "abc", after: "def" } });
 
+// ── cancelling declarations must survive the sanitiser wherever something above could be bold / italic / underlined
+cases.push({ name: "cancel: normal inside bold / italic / underline", html: `<p><b>bold <span style="font-weight:normal">plain</span> bold2</b> <i>it <span style="font-style:normal">up</span> it2</i> <u>u <span style="text-decoration:none">nu</span> u2</u></p>`, typ: ["*bold* plain *bold2*", "_it_ up _it2_", "#underline[u] nu #underline[u2]"], md: ["**bold** plain **bold2**", "*it* up *it2*"], block: false });
+cases.push({ name: "cancel: bold that comes from a CSS class, cancelled inline", html: `<style>.b{font-weight:700}</style><div class="b">B <span style="font-weight:400">N</span> B2</div><div>x</div>`, typ: ["*B* N *B2*"], block: true });
+cases.push({ name: "cancel: th is bold unless it says otherwise", html: `<table><tr><th style="font-weight:400">h</th><th>H2</th></tr><tr><td>1</td><td>2</td></tr></table>`, typ: ["[h], [*H2*],"], block: true });
+cases.push({ name: "cancel: Docs wrapper <b font-weight:normal> is not bold", html: `<b style="font-weight:normal" id="g"><span style="font-weight:400">plain</span> <span style="font-weight:700">bold</span></b>`, typ: ["plain *bold*"], md: ["plain **bold**"], block: false });
+
 // ── must be left to the ordinary paste
 cases.push({ name: "VS Code (coloured spans only) → plain paste", html: `<meta charset='utf-8'><div style="color:#d4d4d4;background-color:#1e1e1e;font-family:Consolas,monospace;white-space:pre;"><div><span style="color:#569cd6;">const</span><span> x = </span><span style="color:#b5cea8;">1</span></div></div>`, typ: null, md: null });
 cases.push({ name: "plain selection from a page → plain paste", html: `<p style="margin:0"><span style="font-size:14px">Just two paragraphs</span></p><p>of ordinary text.</p>`, typ: null, md: null });
@@ -129,6 +135,47 @@ for (const c of cases) {
     if (process.env.SHOW) console.log(`--- ${lang}${res.block ? "" : " (inline)"}\n${res.text.length > 1400 ? res.text.slice(0, 1400) + "\n…" : res.text}`);
   }
 }
+// ───────────────────────── the sanitising pass must never change what is read
+{
+  console.log("\n■ sanitising");
+  const { sanitizeHtml } = await import("../src/editor/clipboard/sanitize.ts");
+  const { parseHtml } = await import("../src/editor/clipboard/parse.ts");
+  let same = 0;
+  for (const c of cases) {
+    const clean = sanitizeHtml(c.html);
+    const a = JSON.stringify(parseHtml(c.html)), b = JSON.stringify(parseHtml(clean.html, clean.css));
+    if (a !== b) fail(`"${c.name}": the structure differs after sanitising`); else same++;
+  }
+  console.log(`  ✓ identical structure for ${same}/${cases.length} fixtures`);
+
+  const t = sanitizeHtml(`<html><head><meta charset=utf-8><title>x</title><style>.keep{font-weight:700} .drop{color:red}</style></head><body><!--[if gte mso 9]><xml>junk</xml><![endif]--><script>alert("<b>no</b>")</script>
+    <p class="drop keep other" id="i" dir="ltr" data-x='{"a":">"}' style="color:red;font-weight:700;vertical-align:bottom"><span style="color:blue">plain</span> <span id="a"><span class="keep">nested</span></span> <font color=red>f</font><a href="https://e.co/?a=1&amp;b=2" target=_blank onclick="x()">l</a></p>
+    <table width=100 border=1><colgroup><col width=5></colgroup><tr><td colspan="2" rowspan='3' bgcolor=red style="width:48pt;white-space:nowrap">c</td></tr></table><pre>  a
+  b</pre><img src="https://x/y.png" alt="A &quot;pic&quot;" width=5></body></html>`);
+  const want = ['<p class="keep" style="font-weight:700">', "plain", "<a href=\"https://e.co/?a=1&amp;b=2\">l</a>", '<td colspan="2" rowspan="3">', "<pre>  a\n  b</pre>", 'alt="A &quot;pic&quot;"'];
+  for (const w of want) if (!t.html.includes(w)) fail(`sanitiser output lacks ${JSON.stringify(w)}:\n${t.html}`);
+  for (const bad of ["blue", "<font", "<script", "alert", "mso", "<meta", "<title", "<col", "id=", "data-", "dir=", "onclick", "target", "bgcolor", "width", "color:", "drop", "<!--"]) if (t.html.includes(bad)) fail(`sanitiser kept ${JSON.stringify(bad)}:\n${t.html}`);
+  if (!t.css.includes(".keep{font-weight:700}")) fail("the stylesheet was not extracted");
+  const open = (t.html.match(/<span|<font/g) ?? []).length, close = (t.html.match(/<\/span|<\/font/g) ?? []).length;
+  if (open !== close) fail("unwrapped span/font tags are unbalanced");
+  console.log("  ✓ attributes, styles, comments, scripts, spans: stripped; content, links, spans, pre whitespace: kept");
+
+  // 9 KB of text as Docs/Word send it
+  const words = Array.from({ length: 1500 }, (_, i) => `w${i}`);
+  const sp = (w: string, bold = false) => `<span style="font-family:'Times New Roman',serif;font-size:12pt;color:#000000;background-color:transparent;font-weight:${bold ? 700 : 400};font-style:normal;font-variant:normal;text-decoration:none;vertical-align:baseline;white-space:pre-wrap;" id="docs-internal-x${w}" data-sheets-value='{"1":2,"2":"${w}"}' class="c1 c2 c3" lang="en-US" dir="ltr" role="presentation">${w} </span>`;
+  const bloated = `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-9f"><p dir="ltr" style="line-height:1.38;margin-top:0pt;margin-bottom:0pt;" role="presentation">${words.map((w, i) => sp(w, i % 300 === 0)).join("")}</p></b>`;
+  const plain = words.join(" ");
+  const clean = sanitizeHtml(bloated);
+  const t1 = Date.now(); const viaRaw = parseHtml(bloated); const rawMs = Date.now() - t1;
+  const t2 = Date.now(); const prepped = prepareHtml(bloated); const cleanMs = Date.now() - t2;
+  const out = renderPrepared(prepped!, "typst")!;
+  if (!out.text.includes("*w0*") || !out.text.includes("*w300*") || out.text.replace(/\*/g, "").trim() !== plain) fail("the bloated paste lost text or bold words");
+  if (JSON.stringify(viaRaw) !== JSON.stringify(parseHtml(clean.html, clean.css))) fail("bloated paste: structure differs after sanitising");
+  console.log(`  ✓ ${(plain.length / 1000).toFixed(1)} KB of text sent as ${(bloated.length / 1000).toFixed(0)} KB of HTML → ${(clean.html.length / 1000).toFixed(0)} KB after sanitising (${Math.round(100 * clean.html.length / bloated.length)}%); parsed in ${cleanMs} ms instead of ${rawMs} ms`);
+  const exBig = `<table class="xslData;XLSY;v2;${"A".repeat(6000)}">` + `<tr>${Array.from({ length: 8 }, (_, i) => `<td style="width:48pt;white-space:nowrap;vertical-align:bottom;"><span style="vertical-align:baseline;">R${i}</span></td>`).join("")}</tr></table>`;
+  console.log(`  ✓ an Excel range with a ${Math.round(exBig.length / 1000)} KB class attribute → ${sanitizeHtml(exBig).html.length} bytes`);
+}
+
 // ───────────────────────── pictures: fetched, stored, inserted as images; link / alt text when that fails
 {
   console.log("\n■ pictures");
@@ -145,7 +192,6 @@ for (const c of cases) {
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
   const dataUri = "data:image/png;base64," + png.toString("base64");
 
-  const { prepareHtml, renderPrepared, fetchImages } = await import("../src/editor/clipboard/index.ts");
   const srcs = [`${base}/ok.png`, `${base}/mislabeled`, `${base}/fake.png`, `${base}/missing.png`, `${base}/slow.png`, dataUri];
   const t0 = Date.now();
   const got = await fetchImages(srcs, { timeoutMs: 700 });
@@ -179,6 +225,29 @@ for (const c of cases) {
     const errs = await typstErrors(typ.text + "\n\n" + cell.text + "\n\n" + lone.text);
     if (errs.length) fail("typst with images does not compile: " + errs.join("; ")); else console.log("  ✓ compiles with the stored image");
   } catch (e) { console.log("  (compile with images skipped: " + e + ")"); }
+
+  // ── a paste far beyond the old 4 MB, because of embedded pictures
+  const bigPng = (n: number) => { const b = Buffer.alloc(n, 7); png.copy(b); return b; };      // a real signature, then filler
+  const photo = (n: number) => `data:image/png;base64,${bigPng(n).toString("base64")}`;
+  const heavy = `<p>Intro <b>bold</b></p><p><img src="${photo(1_800_000)}" alt="One"></p><p><img src="${photo(1_800_000)}" alt="Two"></p><p><img src="${photo(1_800_000)}"></p><p><img src="${base}/ok.png" alt="Web"></p>`;
+  if (heavy.length < 7_000_000) fail("the fixture should exceed 7 MB");
+  const hp = prepareHtml(heavy);
+  if (!hp) fail(`a ${(heavy.length / 1e6).toFixed(1)} MB paste with pictures was refused`);
+  else {
+    const gotHeavy = await fetchImages(hp.images, { inline: hp.inline, timeoutMs: 5000 });
+    const mapped = new Map([...gotHeavy.keys()].map((k, i) => [k, `assets/p${i}.png`] as [string, string]));
+    const out = renderPrepared(hp, "typst", undefined, mapped)!;
+    const images = (out.text.match(/#image\(/g) ?? []).length;
+    if (hp.inline.size !== 3 || gotHeavy.size < 3) fail(`embedded pictures: ${hp.inline.size} found, ${gotHeavy.size} decoded`);
+    if (images < 3 || out.text.length > 2000 || out.text.includes("x-pasted")) fail("heavy paste output is wrong: " + out.text.slice(0, 300));
+    const noFetch = renderPrepared(prepareHtml(heavy)!, "typst")!;
+    if (noFetch.text.includes("x-pasted") || noFetch.text.includes("base64")) fail("a picture that was not stored leaked its stand-in address: " + noFetch.text.slice(0, 300));
+    console.log(`  ✓ ${(heavy.length / 1e6).toFixed(1)} MB of HTML with embedded pictures converts: ${images} images stored, ${out.text.length} chars of markup`);
+  }
+  const wall = "<p>" + ("<b>ipsum</b> " + "lorem dolor sit amet ".repeat(450)).repeat(1100) + "</p>";   // ~10 MB of real text, a few thousand elements
+  const tw = Date.now();
+  const wp = prepareHtml(wall);
+  if (!wp) fail(`${(wall.length / 1e6).toFixed(1)} MB of genuine markup was refused`); else console.log(`  ✓ ${(wall.length / 1e6).toFixed(1)} MB of markup read in ${Date.now() - tw} ms`);
   server.closeAllConnections?.(); server.close();
 }
 

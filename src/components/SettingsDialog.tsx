@@ -3,7 +3,7 @@ import { Brush, Code2, Eye, HardDrive, Info, Keyboard, SlidersHorizontal } from 
 import { useI18n, locales } from "../i18n";
 import { navigate } from "../router";
 import { APP } from "../app-info";
-import { DEFAULT_ACCENT, readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
+import { readableOn, resetSettings, updateSettings, useSettings, type CompileMode, type LayoutMode, type Settings, type Theme } from "../storage/settings";
 import { listPackages, removePackage, type PkgRecord } from "../packages/store";
 import { listFolders, listProjects } from "../storage/db";
 import { backupZip } from "../project/archive";
@@ -75,7 +75,6 @@ export function AccentPicker() {
           <input type="color" value={accent} onChange={(e) => updateSettings({ accent: e.target.value })} aria-label={t("settings.accentCustom")} className="size-7 cursor-pointer rounded border border-line bg-transparent p-0" />
           {t("settings.accentCustom")}
         </label>
-        {accent.toLowerCase() !== DEFAULT_ACCENT && <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => updateSettings({ accent: DEFAULT_ACCENT })}>{t("settings.accentReset")}</Button>}
       </div>
     </div>
   );

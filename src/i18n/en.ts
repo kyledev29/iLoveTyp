@@ -97,7 +97,6 @@ export const en = {
     accent: "Accent colour",
     accentHint: "Used for buttons, highlights and the logo. It is lightened automatically in dark mode.",
     accentCustom: "Custom",
-    accentReset: "Reset",
     language: "Language",
     layout: "Layout",
     layoutHint: "Auto switches to the single-area mobile layout on narrow screens. Desktop and Mobile force one of them.",
