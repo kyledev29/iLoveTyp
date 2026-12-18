@@ -185,7 +185,13 @@ export function FileTree(p: FileTreeProps) {
   );
 
   return (
-    <PanelShell title={t("editor.panels.files")} actions={<>
+    <PanelShell
+      title={t("editor.panels.files")}
+      // The whole panel is the drop zone for the root folder, the title bar and the empty space under the list included;
+      // rows and folders handle (and stop) their own events first. `data-file-tree` tells the page it need not handle them.
+      rootProps={{ "data-file-tree": "", onDragOver: (e) => allow(e, ""), onDragLeave: () => setDragOver(null), onDrop: (e) => drop(e, "") }}
+      bodyClass={dragOver === "" ? "bg-accent/10" : ""}
+      actions={<>
       <IconBtn label={t("editor.tree.newFile")} onClick={() => startCreate("file")}><FilePlus2 size={16} /></IconBtn>
       <IconBtn label={t("editor.tree.newFolder")} onClick={() => startCreate("dir")}><FolderPlus size={16} /></IconBtn>
       <IconBtn label={t("editor.file.upload")} onClick={() => p.onUploadRequest(targetDir())}><Upload size={16} /></IconBtn>

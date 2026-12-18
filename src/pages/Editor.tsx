@@ -477,7 +477,7 @@ export default function EditorPage({ id }: { id: string }) {
    */
   const [dropHint, setDropHint] = useState(false);
   const carriesFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
-  const handledByAnArea = (e: React.DragEvent) => !!(e.target as Element).closest?.('.cm-editor, [role="tree"]');
+  const handledByAnArea = (e: React.DragEvent) => !!(e.target as Element).closest?.('.cm-editor, [data-file-tree]');
   const canDrop = !dlg;
   const saveToAssets = async (list: File[]) => {
     try {

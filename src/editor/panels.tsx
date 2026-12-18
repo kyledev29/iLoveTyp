@@ -1,16 +1,21 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type HTMLAttributes, type ReactNode } from "react";
 import { AlertTriangle, CaseSensitive, Regex, WholeWord, XCircle } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Diagnostic, MissingPackageInfo } from "../compiler/protocol";
 
-export function PanelShell({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+export function PanelShell({ title, actions, children, rootProps, bodyClass = "" }: {
+  title: string; actions?: ReactNode; children: ReactNode;
+  /** Extra props for the panel as a whole (title bar and the empty space below the content included): drag and drop handlers. */
+  rootProps?: HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string>;
+  bodyClass?: string;
+}) {
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" {...rootProps}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-3">
         <h2 className="text-sm font-semibold">{title}</h2>
         <div className="flex gap-0.5">{actions}</div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className={`min-h-0 flex-1 overflow-y-auto ${bodyClass}`}>{children}</div>
     </div>
   );
 }
