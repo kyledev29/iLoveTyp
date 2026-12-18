@@ -359,7 +359,7 @@ export const en = {
       noFile: "No file is open. Pick one in the Files panel.",
       noMain: "No .typ file to preview. Create one in the Files panel.",
       previewing: "Preview: {name}", previewingPinned: "Preview: {name} (pinned)",
-      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}", pasteFailed: "Could not add the pasted file: {message}", linkMissing: "No file named \"{target}\" in this project.",
+      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}", pasteFailed: "Could not add the pasted file: {message}", dropHint: "Drop to add at the end of {name}", dropHintAssets: "Drop to save in {dir}", droppedToAssets: "Saved {count} file(s) in {dir}.", linkMissing: "No file named \"{target}\" in this project.",
     },
     svg: { label: "{name} · live preview", invalid: "Invalid SVG: {message}", empty: "Nothing to preview yet." },
     md: { label: "{name} · Markdown preview", empty: "Nothing to preview yet. Start typing on the left." },

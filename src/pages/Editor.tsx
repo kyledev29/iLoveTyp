@@ -469,6 +469,57 @@ export default function EditorPage({ id }: { id: string }) {
   const warnCount = diags.filter((d) => d.severity === "warning").length;
   const texts = useCallback((): [string, string][] => [...contents.current].filter((e): e is [string, string] => typeof e[1] === "string"), []);
   const view = () => editor.current?.view() ?? null;
+
+  /**
+   * Files dropped anywhere that has no drop behaviour of its own (toolbar, tabs, preview, the margins …) go to the end of
+   * the open Typst / Markdown file; with no such file open (a PDF, an image, nothing) they are only stored in /assets. The editor itself drops at the pointer and the file tree uploads to a folder; both
+   * handle their own events (see `handledByAnArea`), so those never reach here.
+   */
+  const [dropHint, setDropHint] = useState(false);
+  const carriesFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+  const handledByAnArea = (e: React.DragEvent) => !!(e.target as Element).closest?.('.cm-editor, [role="tree"]');
+  const canDrop = !dlg;
+  const saveToAssets = async (list: File[]) => {
+    try {
+      const taken = new Set((await listTree(id)).files.map((f) => f.path));
+      for (const file of list) await storeFile(file, taken);
+      setNotice(t("editor.status.droppedToAssets", { count: list.length, dir: ASSETS_DIR }));
+    } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
+    await refreshTree();
+  };
+  const dropAtEnd = async (list: File[]) => {
+    const v = view();
+    if (v && (isTyp || isMd)) await pasteFiles(list, v.state.doc.length);
+    else await saveToAssets(list);
+  };
+  const dropProps = {
+    // Capture phase: the tree stops the events it handles, so the hint is decided before they can be stopped.
+    onDragOverCapture: (e: React.DragEvent) => { if (carriesFiles(e)) setDropHint(canDrop && !handledByAnArea(e)); },
+    onDragOver: (e: React.DragEvent) => {
+      if (!carriesFiles(e) || handledByAnArea(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+    },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHint(false); },
+    onDrop: (e: React.DragEvent) => {
+      setDropHint(false);
+      if (!carriesFiles(e) || handledByAnArea(e)) return;
+      e.preventDefault();
+      const list = Array.from(e.dataTransfer.files);
+      if (list.length && !dlg) void dropAtEnd(list);
+    },
+  };
+  // A file or link dropped on a page the app does not handle would make the browser open it and leave the editor.
+  useEffect(() => {
+    const stop = (e: DragEvent) => {
+      const types = e.dataTransfer?.types ?? [];
+      if (e.defaultPrevented || !(types.includes("Files") || types.includes("text/uri-list"))) return;
+      if ((e.target as Element | null)?.closest?.("input, textarea, [contenteditable='true']")) return;
+      e.preventDefault();
+    };
+    window.addEventListener("dragover", stop); window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
   const askPrompt = (title: string, initial: string, onSubmit: (v: string) => void) => setDlg({ kind: "prompt", title, initial, onSubmit });
   const moveTo = (path: string) => askPrompt(t("editor.tree.movePrompt", { name: base(path) }), path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "", (v) => {
     const dir = v.trim().replace(/^\/+|\/+$/g, "");
@@ -590,7 +641,12 @@ export default function EditorPage({ id }: { id: string }) {
   const previewLabel = pinned ? t("editor.status.previewingPinned", { name: previewMain }) : t("editor.status.previewing", { name: previewMain });
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" {...dropProps}>
+      {dropHint && (
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-50 m-2 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent/10">
+          <span className="max-w-[80%] truncate rounded-md bg-surface px-4 py-2 text-sm font-medium shadow-lg">{isTyp || isMd ? t("editor.status.dropHint", { name: base(active) }) : t("editor.status.dropHintAssets", { dir: ASSETS_DIR })}</span>
+        </div>
+      )}
       <TopBar
         compact={mobile}
         menus={menus}
