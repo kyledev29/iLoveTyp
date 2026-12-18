@@ -10,7 +10,7 @@ export function PanelShell({ title, actions, children, rootProps, bodyClass = ""
   bodyClass?: string;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col" {...rootProps}>
+    <div className="flex h-full min-h-0 flex-1 flex-col" {...rootProps}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-3">
         <h2 className="text-sm font-semibold">{title}</h2>
         <div className="flex gap-0.5">{actions}</div>

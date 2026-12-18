@@ -673,13 +673,13 @@ export default function EditorPage({ id }: { id: string }) {
         </>} />
 
         {sidebarOpen && (
-          <aside aria-label="Sidebar" className={`border-line bg-surface ${mobile ? "flex min-w-0 flex-1 flex-col" : "w-64 shrink-0 border-r"}`}>
+          <aside aria-label="Sidebar" className={`flex flex-col border-line bg-surface ${mobile ? "min-w-0 flex-1" : "w-64 shrink-0 border-r"}`}>
             {mobile && (
               <button onClick={() => setMview(lastMain.current)} className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5 text-left text-sm text-muted hover:text-fg">
                 <ArrowLeft size={16} /> {t("mobile.back")}
               </button>
             )}
-            <div className="min-h-0 flex-1">
+            <div className="flex min-h-0 flex-1 flex-col">
             {panel === "files" && <FileTree files={files} dirs={dirs} active={active} pinned={pinned}
               onOpen={(p) => openFile(p)} onCreate={(k, p) => void createEntry(k, p)} onMove={(a, b) => void move(a, b)} onDelete={askDelete}
               onDuplicate={(p) => void duplicate(p)} onDownload={downloadFile} onUploadRequest={requestUpload} onUploadFiles={(f, d) => void uploadFiles(f, d)} onPin={pin} onMoveTo={moveTo} touch={mobile} />}
