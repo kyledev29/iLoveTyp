@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, Layers, LayoutGrid, List, Package, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, Layers, LayoutGrid, List, Search } from "lucide-react";
 import { useI18n } from "../i18n";
 import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
 import { createFolder, createProject, deleteProject, duplicateProject, renameProject, useLibrary, type Project } from "../storage/db";
@@ -164,16 +164,6 @@ export default function Dashboard() {
               <span className="flex-1">
                 <span className="block text-sm font-semibold">{t("dashboard.fromTemplate")}</span>
                 <span className="block text-xs text-muted">{t("dashboard.fromTemplateHint")}</span>
-              </span>
-            </button>
-            <button
-              onClick={() => navigate("/packages")}
-              className={`flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-left hover:border-accent ${mobile ? "w-full" : "w-72"}`}
-            >
-              <Package size={20} className="text-accent" />
-              <span className="flex-1">
-                <span className="block text-sm font-semibold">{t("store.title")}</span>
-                <span className="block text-xs text-muted">{t("dashboard.packagesHint")}</span>
               </span>
             </button>
           </div>
