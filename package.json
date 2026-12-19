@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --noEmit",
     "predev": "node scripts/prepare-assets.mjs",
     "prebuild": "node scripts/prepare-assets.mjs",
-    "test:paste": "tsx scripts/test-paste.ts"
+    "test:paste": "tsx scripts/test-paste.ts",
+    "test:upload": "tsx scripts/test-upload.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

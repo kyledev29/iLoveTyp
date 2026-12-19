@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, ChevronsDownUp, File, FileCode, MoreVertical, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, Pin, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, File, FileCode, MoreVertical, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, FolderUp, Image as ImageIcon, Pin, Upload } from "lucide-react";
 import { useI18n } from "../i18n";
 import { isImageFile, type FileEntry } from "../project/fs";
 import { ContextMenu, type MenuItem } from "../components/MenuBar";
@@ -44,7 +44,9 @@ export interface FileTreeProps {
   onDuplicate: (path: string) => void;
   onDownload: (path: string) => void;
   onUploadRequest: (dir: string) => void;
-  onUploadFiles: (files: File[], dir: string) => void;
+  onUploadFolderRequest: (dir: string) => void;
+  /** Files and folders dropped on the tree; must read the drop synchronously (see readDrop). */
+  onUploadDrop: (dt: DataTransfer, dir: string) => void;
   onPin: (path: string | null) => void;
   onMoveTo: (path: string) => void;
   /** Touch layout: larger rows and a visible "more" button instead of right-click and drag. */
@@ -133,7 +135,7 @@ export function FileTree(p: FileTreeProps) {
   };
   const drop = (e: DragEvent, dir: string) => {
     e.preventDefault(); e.stopPropagation(); setDragOver(null);
-    if (e.dataTransfer.files.length) return p.onUploadFiles(Array.from(e.dataTransfer.files), dir);
+    if (e.dataTransfer.types.includes("Files")) return p.onUploadDrop(e.dataTransfer, dir);
     const from = e.dataTransfer.getData(MOVE_TYPE);
     if (!from || parentOf(from) === dir) return;
     p.onMove(from, join(dir, base(from)));
@@ -146,6 +148,7 @@ export function FileTree(p: FileTreeProps) {
       { label: t("editor.tree.newFile"), onClick: () => startCreate("file", dir) },
       { label: t("editor.tree.newFolder"), onClick: () => startCreate("dir", dir) },
       { label: t("editor.file.upload"), onClick: () => p.onUploadRequest(dir) },
+      { label: t("editor.file.uploadFolder"), onClick: () => p.onUploadFolderRequest(dir) },
     ];
     if (!target) return create;
     const t0 = target;
@@ -195,6 +198,7 @@ export function FileTree(p: FileTreeProps) {
       <IconBtn label={t("editor.tree.newFile")} onClick={() => startCreate("file")}><FilePlus2 size={16} /></IconBtn>
       <IconBtn label={t("editor.tree.newFolder")} onClick={() => startCreate("dir")}><FolderPlus size={16} /></IconBtn>
       <IconBtn label={t("editor.file.upload")} onClick={() => p.onUploadRequest(targetDir())}><Upload size={16} /></IconBtn>
+      <IconBtn label={t("editor.file.uploadFolder")} onClick={() => p.onUploadFolderRequest(targetDir())}><FolderUp size={16} /></IconBtn>
       <IconBtn label={t("editor.tree.collapseAll")} onClick={() => setCollapsed(new Set(p.dirs))}><ChevronsDownUp size={16} /></IconBtn>
     </>}>
       <div

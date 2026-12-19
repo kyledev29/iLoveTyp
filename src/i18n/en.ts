@@ -313,7 +313,7 @@ export const en = {
     back: "Back to projects",
     menu: { file: "File", edit: "Edit", view: "View", help: "Help" },
     file: {
-      newFile: "New file", upload: "Upload file", rename: "Rename file", delete: "Delete file",
+      newFile: "New file", upload: "Upload file", uploadFolder: "Upload folder", rename: "Rename file", delete: "Delete file",
       exportPdf: "Export as PDF", exportSvg: "Export as SVG", exportPng: "Export as PNG", export: "Export", exportMenu: "Export…",
       newFilePrompt: "File name (folders allowed, e.g. chapters/intro.typ)", renamePrompt: "New name",
       save: "Save", deleteTitle: "Delete “{name}”?", deleteConfirm: "Delete “{name}”? This cannot be undone.", exists: "A file named “{name}” already exists.",
@@ -359,7 +359,7 @@ export const en = {
       noFile: "No file is open. Pick one in the Files panel.",
       noMain: "No .typ file to preview. Create one in the Files panel.",
       previewing: "Preview: {name}", previewingPinned: "Preview: {name} (pinned)",
-      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}", pasteFailed: "Could not add the pasted file: {message}", dropHint: "Drop to add at the end of {name}", dropHintAssets: "Drop to save in {dir}", droppedToAssets: "Saved {count} file(s) in {dir}.", linkMissing: "No file named \"{target}\" in this project.",
+      binary: "This is a binary file, so it cannot be edited as text.", exportFailed: "Export failed: {message}", pasteFailed: "Could not add the pasted file: {message}", dropHint: "Drop to add at the end of {name}", uploadedFiles: "Uploaded {count} file(s).", uploadedFolder: "Uploaded {count} file(s) into {name}.", uploadTooMany: "That is too much to upload at once (limit: {files} files or {mb} MB).", dropHintAssets: "Drop to save in {dir}", droppedToAssets: "Saved {count} file(s) in {dir}.", linkMissing: "No file named \"{target}\" in this project.",
     },
     svg: { label: "{name} · live preview", invalid: "Invalid SVG: {message}", empty: "Nothing to preview yet." },
     md: { label: "{name} · Markdown preview", empty: "Nothing to preview yet. Start typing on the left." },

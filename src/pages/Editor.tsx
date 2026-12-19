@@ -27,6 +27,7 @@ import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
 import { ExportDialog } from "../components/ExportDialog";
 import { downloadBlob as download } from "../lib/download";
+import { MAX_BYTES, MAX_FILES, hasDirectory, pickedFromInput, planImport, readDrop, type Picked } from "../lib/folderImport";
 import { exportPdf as exportPdfFile } from "../project/exporter";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
@@ -98,6 +99,7 @@ export default function EditorPage({ id }: { id: string }) {
   const ctrl = useRef<PreviewController | null>(null);
   const timers = useRef<{ compile?: number; save?: number; rev?: number }>({});
   const uploadInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement | null>(null);
   const uploadDir = useRef("");
   const pendingJump = useRef<{ line: number; col: number } | null>(null);
   const outlineMemory = useRef<OutlineMemory>(new Map());
@@ -351,6 +353,30 @@ export default function EditorPage({ id }: { id: string }) {
     scheduleCompile();
   };
   /**
+   * Imports what was picked or dropped (folders included) under `dir`. A folder never overwrites or merges into one that
+   * already exists: it gets the next free name. Empty folders are created too.
+   */
+  const importPicked = async (picked: Picked, dir: string) => {
+    if (picked.tooMany) { setNotice(t("editor.status.uploadTooMany", { files: MAX_FILES, mb: Math.round(MAX_BYTES / 1048576) })); return; }
+    if (!picked.files.length && !picked.dirs.length) return;
+    try {
+      const tree = await listTree(id);
+      const plan = planImport(picked, dir, new Set([...tree.files.map((f) => f.path), ...tree.dirs]));
+      for (const d of plan.dirs) await createDir(id, d);
+      const queue = [...plan.files];
+      await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+        for (let f = queue.shift(); f; f = queue.shift()) await putFile(f.dest, decodeFile(f.dest, new Uint8Array(await f.file.arrayBuffer())));
+      }));
+      setNotice(plan.folders.length
+        ? t("editor.status.uploadedFolder", { count: plan.files.length, name: plan.folders.length === 1 ? plan.folders[0] : `${plan.folders.length}` })
+        : t("editor.status.uploadedFiles", { count: plan.files.length }));
+    } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
+    await refreshTree();
+    scheduleCompile();
+  };
+  /** The drop is read here, synchronously, and imported when the walk of the folders is done. */
+  const importDrop = (dt: DataTransfer, dir: string) => { void readDrop(dt).then((picked) => importPicked(picked, dir)); };
+  /**
    * Files pasted or dropped into the editor: stored in /assets (created on demand, names kept unique) and inserted at
    * the cursor as an image, or as a link for anything that is not an image, on a line of their own.
    */
@@ -397,6 +423,7 @@ export default function EditorPage({ id }: { id: string }) {
     return out;
   };
   const requestUpload = (dir: string) => { uploadDir.current = dir; uploadInput.current?.click(); };
+  const requestUploadFolder = (dir: string) => { uploadDir.current = dir; folderInput.current?.click(); };
 
   const replaceAll = (changes: [string, string][]) => {
     for (const [path, text] of changes) void putFile(path, text);
@@ -505,8 +532,10 @@ export default function EditorPage({ id }: { id: string }) {
       setDropHint(false);
       if (!carriesFiles(e) || handledByAnArea(e)) return;
       e.preventDefault();
+      if (dlg) return;
+      if (hasDirectory(e.dataTransfer)) { importDrop(e.dataTransfer, ""); return; } // a folder can only be imported, as in a file manager
       const list = Array.from(e.dataTransfer.files);
-      if (list.length && !dlg) void dropAtEnd(list);
+      if (list.length) void dropAtEnd(list);
     },
   };
   // A file or link dropped on a page the app does not handle would make the browser open it and leave the editor.
@@ -547,6 +576,7 @@ export default function EditorPage({ id }: { id: string }) {
       { label: t("editor.file.newFile"), onClick: () => askPrompt(t("editor.file.newFilePrompt"), "", (v) => void createEntry("file", v.trim().replace(/^\/+/, ""))) },
       { label: t("editor.tree.newFolder"), onClick: () => askPrompt(t("editor.tree.newFolder"), "", (v) => void createEntry("dir", v.trim().replace(/^\/+/, ""))) },
       { label: t("editor.file.upload"), onClick: () => requestUpload("") },
+      { label: t("editor.file.uploadFolder"), onClick: () => requestUploadFolder("") },
       { label: t("editor.file.rename"), disabled: !active, onClick: () => askPrompt(t("editor.file.renamePrompt"), active, (v) => void move(active, v.trim().replace(/^\/+/, ""))) },
       { label: t("editor.file.delete"), disabled: !active, onClick: () => askDelete(active, "file") },
       "sep", { label: t("editor.file.save"), shortcut: "Ctrl-S", onClick: () => void saveNow() }, "sep",
@@ -682,7 +712,7 @@ export default function EditorPage({ id }: { id: string }) {
             <div className="flex min-h-0 flex-1 flex-col">
             {panel === "files" && <FileTree files={files} dirs={dirs} active={active} pinned={pinned}
               onOpen={(p) => openFile(p)} onCreate={(k, p) => void createEntry(k, p)} onMove={(a, b) => void move(a, b)} onDelete={askDelete}
-              onDuplicate={(p) => void duplicate(p)} onDownload={downloadFile} onUploadRequest={requestUpload} onUploadFiles={(f, d) => void uploadFiles(f, d)} onPin={pin} onMoveTo={moveTo} touch={mobile} />}
+              onDuplicate={(p) => void duplicate(p)} onDownload={downloadFile} onUploadRequest={requestUpload} onUploadFolderRequest={requestUploadFolder} onUploadDrop={importDrop} onPin={pin} onMoveTo={moveTo} touch={mobile} />}
             {panel === "search" && <SearchPanel texts={texts} rev={rev} onOpen={openFile} onReplaceAll={replaceAll} />}
             {panel === "outline" && <OutlinePanel file={active} text={activeText} cursorLine={editor.current?.cursorLine() ?? 1} memory={outlineMemory.current} onJump={(l) => openFile(active, l)} />}
             {panel === "improve" && <ProblemsPanel diagnostics={diags} missing={missing} onOpen={openFile} />}
@@ -762,7 +792,7 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
                   : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} onImages={isTyp || isMd ? storeImages : undefined} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} onImages={isTyp || isMd ? storeImages : undefined} onDropFolders={(dt) => importDrop(dt, "")} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>
@@ -812,6 +842,7 @@ export default function EditorPage({ id }: { id: string }) {
       </div>
 
       <input ref={uploadInput} type="file" multiple hidden onChange={(e) => { void uploadFiles(Array.from(e.target.files ?? []), uploadDir.current); e.target.value = ""; }} />
+      <input ref={(el) => { folderInput.current = el; el?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(e) => { void importPicked(pickedFromInput(Array.from(e.target.files ?? [])), uploadDir.current); e.target.value = ""; }} />
 
       {presenting && <Presenter svg={presenting.svg} pages={ctrl.current?.pages ?? []} start={presenting.start} onClose={() => setPresenting(null)} />}
       {dlg?.kind === "settings" && <SettingsDialog onClose={() => setDlg(null)} />}

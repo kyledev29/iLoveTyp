@@ -12,6 +12,7 @@ import { insertMarkup, toggleFormat } from "./commands";
 import { shouldTakeFiles, insideCodeFence, relativePath } from "./paste";
 import { fetchImages, prepareHtml, renderPrepared } from "./clipboard";
 import { marksAt } from "./clipboard/spans";
+import { hasDirectory } from "../lib/folderImport";
 import type { Diagnostic } from "../compiler/protocol";
 
 export interface CodeEditorHandle { view: () => EditorView | null; cursorLine: () => number }
@@ -98,15 +99,17 @@ interface Props {
   onFiles?: (files: File[], at: number | null) => void;
   /** Stores pictures that came with pasted rich text; per file the project path it was stored at, or null. Absent: pictures stay links. */
   onImages?: (files: File[]) => Promise<(string | null)[]>;
+  /** A folder was dropped on the text: it is imported into the project, never inserted. Must read the drop synchronously. */
+  onDropFolders?: (dt: DataTransfer) => void;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles, onImages }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles, onImages, onDropFolders }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, diagnostics, initial, onSelection, onFiles, onImages, path });
-  latest.current = { onChange, diagnostics, initial, onSelection, onFiles, onImages, path };
+  const latest = useRef({ onChange, diagnostics, initial, onSelection, onFiles, onImages, onDropFolders, path });
+  latest.current = { onChange, diagnostics, initial, onSelection, onFiles, onImages, onDropFolders, path };
   const shownKey = useRef<string | null>(null);
   const optsKey = JSON.stringify(opts);
   const kind = langOf(path);
@@ -188,6 +191,11 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
         return true;
       },
       drop(e, v) {
+        if (e.dataTransfer && latest.current.onDropFolders && hasDirectory(e.dataTransfer)) {
+          e.preventDefault();
+          latest.current.onDropFolders(e.dataTransfer);
+          return true;
+        }
         const files = Array.from(e.dataTransfer?.files ?? []);
         if (!files.length || !latest.current.onFiles) return false;
         e.preventDefault();
