@@ -1002,7 +1002,7 @@ export default function EditorPage({ id }: { id: string }) {
                 </span>
               </div>
               <div ref={scroller} className={`min-h-0 flex-1 overflow-auto bg-sunken ${mobile ? "p-2" : "p-4"}`}>
-                <div ref={pageHost} onClick={onPreviewClick} className={`typst-preview night-${settings.darkPages}`} />
+                <div ref={pageHost} onClick={onPreviewClick} className={`typst-preview ${settings.invertPreview ? "night" : ""}`} />
               </div>
               {!previewMain && engine === "ready" && <p className="absolute inset-0 top-0 flex items-center justify-center p-6 text-center text-sm text-muted">{t("editor.status.noMain")}</p>}
               {engine !== "ready" && (

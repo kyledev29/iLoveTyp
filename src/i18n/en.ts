@@ -130,8 +130,7 @@ export const en = {
     compileDelayHint: "Pause before recompiling while you type. Lower is faster but uses more CPU.",
     defaultZoom: "Default zoom",
     defaultZoomHint: "100% fits the page to the width of the preview.",
-    invert: "Dark preview pages",
-    darkPages: { off: "Off", auto: "When the app is dark", always: "Always" },
+    invert: "Dark preview in dark mode",
     invertHint: "Inverts lightness only: colours keep their hue, images are left as they are. Exported files are not affected.",
     offline: {
       title: "App resources",

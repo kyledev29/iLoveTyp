@@ -56,8 +56,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -
    <style> of a full SVG export, which the live-diff DOM never carries, so the rect fell back to the default black fill. */
 .pseudo-link { fill: transparent; cursor: pointer; pointer-events: all; }
 /* Dark preview pages (lightness inversion, see preview/night.ts): paper #121212, default ink #e6e6e6. */
-:is(.night-always, .dark .night-auto) .page-backdrop { background: #121212; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 1px 6px rgb(0 0 0 / 0.5); }
-:is(.night-always, .dark .night-auto) .stage > svg { fill: #e6e6e6; }
+.dark .night .page-backdrop { background: #121212; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 1px 6px rgb(0 0 0 / 0.5); }
+.dark .night .stage > svg { fill: #e6e6e6; }
 
 /* Mobile layout: inputs at 16px stop iOS from zooming the page on focus; larger touch targets. */
 html[data-layout="mobile"] input:not([type="range"]):not([type="checkbox"]):not([type="color"]):not([type="file"]),

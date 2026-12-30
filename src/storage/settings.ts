@@ -12,8 +12,8 @@ export interface Settings {
   // appearance
   theme: Theme;
   accent: string;
-  /** Lightness-inverted preview pages: never, when the app is dark, or always. */
-  darkPages: "off" | "auto" | "always";
+  /** Lightness-inverted preview pages while the app is dark. */
+  invertPreview: boolean;
   // general
   locale: string;
   layoutMode: LayoutMode;
@@ -44,7 +44,7 @@ export const defaults: Settings = {
   setupDone: false,
   theme: "system",
   accent: DEFAULT_ACCENT,
-  darkPages: "off",
+  invertPreview: false,
   locale: "en",
   layoutMode: "auto",
   view: "grid",
@@ -69,8 +69,7 @@ const KEY = "ilovetyp.settings.v1";
 
 function load(): Settings {
   try {
-    const { invertPreview, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...defaults, ...(invertPreview ? { darkPages: "auto" } : {}), ...saved };
+    return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
   } catch {
     return defaults;
   }

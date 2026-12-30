@@ -29,8 +29,8 @@ export function darken(color: string): string | null {
   return out;
 }
 
-/** Applies in "always" mode, or in "auto" mode while the app itself is dark. */
-const SCOPE = ":is(.night-always, .dark .night-auto)";
+/** Applies only while the app itself is dark. */
+const SCOPE = ".dark .night";
 
 /** CSS that recolours every paint found in `svg`. */
 export function nightStyles(svg: SVGSVGElement): string {
