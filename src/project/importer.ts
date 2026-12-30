@@ -13,13 +13,11 @@ async function importProject(name: string, items: ZipItem[], folderId: string | 
   checkProjectSize(items);
   const needed = !!convert && items.some((i) => !i.dir) && (!!convert.doc || !items.some((i) => !i.dir && /\.typ$/i.test(i.path)));
   const source = needed ? (convert.doc ?? mainDocument(items.filter((i) => !i.dir)))?.path ?? "" : "";
-  await startImport(name, folderId, needed ? source : null, async (id, onProgress) => {
+  await startImport(name, folderId, needed ? source : null, async (id) => {
     await createDir(id, ""); // an empty project still needs its directory
-    let done = 0;
     for (const i of items) {
       if (i.dir) await createDir(id, i.path);
       else await writeFile(id, i.path, await i.read());
-      onProgress(++done / items.length);
     }
   });
 }

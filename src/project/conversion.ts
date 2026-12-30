@@ -9,8 +9,7 @@ import { listFiles, listTree, pinStorageKey, readFile, removeEntry, removeProjec
 import { createConverter } from "../import/convert";
 import { extOf, readerFor } from "../import/formats";
 
-/** progress: 0..1, or null when it cannot be known. */
-export interface Job { progress: number | null; failed?: boolean }
+export interface Job { failed?: boolean }
 interface State { jobs: Record<string, Job>; errors: string[] }
 
 let state: State = { jobs: {}, errors: [] };
@@ -47,17 +46,17 @@ async function locked(id: string, job: () => Promise<void>): Promise<void> {
  */
 export function startImport(
   name: string, folderId: string | null, source: string | null,
-  copy: (id: string, onProgress: (p: number) => void) => Promise<void>,
+  copy: (id: string) => Promise<void>,
 ): Promise<void> {
   const id = crypto.randomUUID();
   active.add(id);
   return new Promise((resolve, reject) => {
     void locked(id, async () => {
       try {
-        report(id, { progress: 0 });
+        report(id, {});
         const conversion: Conversion = { stage: "copying", source: source ?? "", outputs: [], attempts: 0 };
         await createProject(name, folderId, false, { id, conversion });
-        await copy(id, (progress) => report(id, { progress }));
+        await copy(id);
         await setConversion(id, source === null ? undefined : { ...conversion, stage: "converting" });
       } catch (e) {
         await deleteProject(id).catch(() => undefined);
@@ -67,7 +66,6 @@ export function startImport(
       }
       resolve();
       if (source === null) return report(id, null);
-      report(id, { progress: null });
       await enqueue(() => convert(id));
     }).catch(reject).finally(() => active.delete(id));
   });
@@ -80,7 +78,7 @@ export async function resumeConversions() {
   for (const p of projects) {
     if (!p.conversion || active.has(p.id)) continue;
     active.add(p.id);
-    report(p.id, { progress: null });
+    report(p.id, {});
     // Waits here while another tab is still working on it.
     void locked(p.id, async () => {
       const now = await getProject(p.id);
@@ -128,7 +126,7 @@ async function convert(id: string) {
   const job = project?.conversion;
   if (!project || !job) return report(id, null);
   try {
-    report(id, { progress: null });
+    report(id, {});
     await removeOutputs(id, job.outputs);
     const attempts = job.attempts + 1;
     await setConversion(id, { ...job, outputs: [], attempts });
@@ -149,7 +147,7 @@ async function convert(id: string) {
           // The document and its neighbours, for \input, .bib and the like.
           if (f.path === job.source || /\.(tex|sty|bib|csl|md|rst|org)$/i.test(local)) inputs[local] = await readFile(id, f.path);
         }
-        const r = await pandoc.run(readerFor(job.source)!, job.source.slice(dir.length), inputs, (progress) => report(id, { progress }));
+        const r = await pandoc.run(readerFor(job.source)!, job.source.slice(dir.length), inputs);
         text = r.typst;
         for (const [path, bytes] of Object.entries(r.media)) if (!taken.has((dir + path).toLowerCase())) outputs.push([dir + path, bytes]);
       } catch (e) {
@@ -157,7 +155,7 @@ async function convert(id: string) {
         if (OFFLINE.test(message)) { // nothing wrong with the file: stay marked and retry later
           await setConversion(id, job);
           emit({ errors: [...state.errors, `${project.name} (converter unavailable, check the connection)`] });
-          return report(id, { progress: null, failed: true });
+          return report(id, { failed: true });
         }
         emit({ errors: [...state.errors, `${project.name} (${message})`] });
       }
@@ -169,17 +167,13 @@ async function convert(id: string) {
 
     if (!(await getProject(id))) return report(id, null); // deleted meanwhile
     await setConversion(id, { ...job, attempts, outputs: outputs.map(([p]) => p) });
-    let done = 0;
-    for (const [path, data] of outputs) {
-      await writeFile(id, path, data);
-      report(id, { progress: ++done / outputs.length });
-    }
+    for (const [path, data] of outputs) await writeFile(id, path, data);
     if (entry !== "main.typ") localStorage.setItem(pinStorageKey(id), entry);
     await setConversion(id, undefined);
     report(id, null);
   } catch (e) {
     emit({ errors: [...state.errors, `${project.name} (${e instanceof Error ? e.message : String(e)})`] });
-    report(id, { progress: null, failed: true });
+    report(id, { failed: true });
   } finally {
     if (!(await getProject(id))) { await removeProjectFiles(id); report(id, null); }
   }

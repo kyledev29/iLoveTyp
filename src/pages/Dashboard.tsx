@@ -14,6 +14,7 @@ import { SettingsDialog } from "../components/SettingsDialog";
 import { FolderCard, ProjectCard } from "../components/ProjectCard";
 import { downloadBlob, safeFileName } from "../lib/download";
 import { useConversions } from "../project/conversion";
+import { Spinner } from "../components/Spinner";
 import { importFiles } from "../project/importer";
 import { projectZip } from "../project/archive";
 
@@ -166,13 +167,12 @@ export default function Dashboard() {
                   <Layers size={16} /> {t("dashboard.fromTemplate")}
                 </Button>
                 <Button title={t("dashboard.importHint")} onClick={pickFiles} disabled={!!importing}>
-                  <Upload size={16} /> {t("dashboard.import")}
+                  {importing ? <Spinner label={t("project.importing")} size={16} /> : <Upload size={16} />} {t("dashboard.import")}
                 </Button>
             </div>
             <input ref={importInput} type="file" multiple hidden
               onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ""; void runImport(list); }} />
           </header>
-          {importing && <p role="status" className="mt-3 text-sm text-muted">{t("dashboard.importing", { name: importing })}</p>}
           {errors.length > 0 && <p role="alert" className="mt-3 text-sm text-danger">{t("dashboard.importFailed", { message: errors.join("; ") })}</p>}
           {imported && <p role="status" className="mt-3 text-sm text-muted">{imported}</p>}
 

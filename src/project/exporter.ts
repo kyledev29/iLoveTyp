@@ -5,7 +5,7 @@ import { artifactToSvg } from "../preview/controller";
 import { countPages, splitPages, svgToPng } from "../preview/pages";
 import { projectZip } from "./archive";
 
-export type ExportFormat = "pdf" | "png" | "svg" | "source";
+export type ExportFormat = "pdf" | "png" | "svg" | "source" | "pandoc";
 export type PageChoice = { kind: "all" } | { kind: "current"; page: number } | { kind: "custom"; text: string };
 export type RangeResult = { ok: true; pages: number[] } | { ok: false; code: "empty" | "syntax" | "range" };
 

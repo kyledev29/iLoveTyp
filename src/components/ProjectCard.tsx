@@ -1,5 +1,5 @@
 import { resumeConversions, useConversions } from "../project/conversion";
-import { ProgressRing } from "./ProgressRing";
+import { Spinner } from "./Spinner";
 import { Copy, Download, FolderClosed, Pencil, Play, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Folder, Project } from "../storage/db";
@@ -62,8 +62,8 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
   const busy = !!project.conversion;
   const failed = busy && !!job?.failed;
   const open = failed ? () => void resumeConversions() : busy ? undefined : a.onOpen;
-  const label = !busy ? "" : failed ? t("project.retryConvert") : project.conversion!.stage === "copying" ? t("project.copying") : t("project.converting");
-  const ring = busy && <ProgressRing value={job?.progress ?? null} failed={failed} label={label} small={view === "list"} />;
+  const label = !busy ? "" : failed ? t("project.retryConvert") : t("project.importing");
+  const ring = busy && <Spinner failed={failed} label={label} size={view === "list" ? 24 : 40} />;
   const tools = (
     <>
       <Tool label={t("project.open")} onClick={a.onOpen} disabled={busy}><Play size={16} /></Tool>

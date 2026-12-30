@@ -78,3 +78,5 @@ or (at your option) any later version. It is distributed without any warranty.
 - Packages: before each compile the worker scans `#import "@preview/..."` (recursively), loads tarballs from
   IndexedDB, and downloads missing ones from packages.typst.org only when online (cached afterwards).
 - Fonts are bundled in `public/fonts`; add files there and list them in `src/compiler/fonts.ts`.
+
+**Export**: PDF, PNG, SVG, source ZIP, and through Pandoc (`src/export`) Word, ODT, PowerPoint, EPUB, RTF, Markdown, HTML, LaTeX and more.

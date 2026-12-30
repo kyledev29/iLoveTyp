@@ -1,16 +1,19 @@
 import { useMemo, useState } from "react";
-import { Archive, FileCode, FileText, Image as ImageIcon } from "lucide-react";
+import { Archive, FileCode, FileOutput, FileText, Image as ImageIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Dialog } from "./Dialog";
 import { Button } from "./ui";
 import { safeFileName } from "../lib/download";
 import { exportPageImages, exportPdf, exportSource, parsePageRange, type ExportFormat, type PageChoice } from "../project/exporter";
+import { PANDOC_FORMATS } from "../export/formats";
+import { exportWithPandoc } from "../export/pandocExport";
 
 const FORMATS: { id: ExportFormat; icon: typeof FileText }[] = [
   { id: "pdf", icon: FileText },
   { id: "png", icon: ImageIcon },
   { id: "svg", icon: FileCode },
   { id: "source", icon: Archive },
+  { id: "pandoc", icon: FileOutput },
 ];
 const SCALES = [1, 2, 3, 4] as const;
 
@@ -32,6 +35,8 @@ export function ExportDialog({ projectId, baseName, main, pageCount, currentPage
   const [mode, setMode] = useState<PageChoice["kind"]>("all");
   const [custom, setCustom] = useState("");
   const [scale, setScale] = useState<number>(2);
+  const [target, setTarget] = useState("docx");
+  const [zip, setZip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string>("");
   const [error, setError] = useState("");
@@ -48,7 +53,10 @@ export function ExportDialog({ projectId, baseName, main, pageCount, currentPage
   const choice: PageChoice = mode === "all" ? { kind: "all" } : mode === "current" ? { kind: "current", page: currentPage } : { kind: "custom", text: custom };
   const shown = pageCount > 0 ? Math.min(currentPage + 1, pageCount) : currentPage + 1;
 
-  const output = format === "pdf" ? `${name}.pdf`
+  const other = PANDOC_FORMATS.find((x) => x.id === target)!;
+  const output = format === "pandoc"
+    ? other.images === "choice" && zip ? `${name}-${other.ext}.zip` : `${name}.${other.ext}`
+    : format === "pdf" ? `${name}.pdf`
     : format === "source" ? `${name}.zip`
     : `${name}-${format}.zip`;
 
@@ -58,6 +66,7 @@ export function ExportDialog({ projectId, baseName, main, pageCount, currentPage
       await flush();
       if (format === "pdf") await exportPdf(main, baseName);
       else if (format === "source") await exportSource(projectId, baseName);
+      else if (format === "pandoc") await exportWithPandoc({ projectId, main, baseName, format: other, zip });
       else {
         await exportPageImages({
           format, main, baseName, choice, scale,
@@ -137,6 +146,28 @@ export function ExportDialog({ projectId, baseName, main, pageCount, currentPage
               className="rounded-md border border-line bg-bg px-2 py-1.5 text-sm">
               {SCALES.map((s) => <option key={s} value={s}>{t("export.scale", { scale: s, dpi: s * 72 })}</option>)}
             </select>
+          </fieldset>
+        )}
+
+        {format === "pandoc" && (
+          <fieldset disabled={busy} className="space-y-2">
+            <legend className="sr-only">{t("export.pandoc.name")}</legend>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="export-target" className="text-sm font-medium">{t("export.target")}</label>
+              <select id="export-target" value={target} onChange={(e) => { setTarget(e.target.value); setError(""); }}
+                className="rounded-md border border-line bg-bg px-2 py-1.5 text-sm">
+                {PANDOC_FORMATS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              </select>
+            </div>
+            {other.images === "choice" ? (
+              [false, true].map((v) => (
+                <label key={String(v)} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="export-bundle" className="accent-accent" checked={zip === v} onChange={() => setZip(v)} />
+                  {t(v ? "export.asZip" : "export.asSingle")}
+                </label>
+              ))
+            ) : <p className="text-sm">{t(other.images === "binary" ? "export.binaryNote" : "export.linkedNote")}</p>}
+            <p className="text-xs text-muted">{t("export.pandocNote")}</p>
           </fieldset>
         )}
 

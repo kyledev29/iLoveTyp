@@ -4,7 +4,7 @@ import { resumeConversions, useConversions } from "../project/conversion";
 import { useI18n } from "../i18n";
 import { navigate } from "../router";
 import Editor from "../pages/Editor";
-import { ProgressRing } from "./ProgressRing";
+import { Spinner } from "./Spinner";
 import { Button } from "./ui";
 
 /** Keeps the editor closed (also for a typed or bookmarked address) until an import has finished. */
@@ -24,7 +24,7 @@ export default function ProjectGate({ id }: { id: string }) {
   if (ready) return <Editor id={id} />;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-      <ProgressRing value={job?.progress ?? null} failed={job?.failed} label={t("project.converting")} />
+      <Spinner failed={job?.failed} label={t("project.importing")} />
       <p className="font-medium">{job?.failed ? t("project.retryConvert") : t("dashboard.convertingTitle")}</p>
       <p className="max-w-sm text-sm text-muted">{t("dashboard.convertingBody")}</p>
       <div className="flex gap-2">
