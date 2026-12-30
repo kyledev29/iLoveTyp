@@ -13,6 +13,7 @@ import { Dialog } from "../components/Dialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { FolderCard, ProjectCard } from "../components/ProjectCard";
 import { downloadBlob, safeFileName } from "../lib/download";
+import { useConversions } from "../project/conversion";
 import { importFiles } from "../project/importer";
 import { projectZip } from "../project/archive";
 
@@ -38,6 +39,7 @@ export default function Dashboard() {
   const importInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState("");
   const [imported, setImported] = useState("");
+  const { errors } = useConversions();
   const pickFiles = () => { if (!importing) importInput.current?.click(); };
   const runImport = async (files: File[]) => {
     if (!files.length) return;
@@ -171,6 +173,7 @@ export default function Dashboard() {
               onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ""; void runImport(list); }} />
           </header>
           {importing && <p role="status" className="mt-3 text-sm text-muted">{t("dashboard.importing", { name: importing })}</p>}
+          {errors.length > 0 && <p role="alert" className="mt-3 text-sm text-danger">{t("dashboard.importFailed", { message: errors.join("; ") })}</p>}
           {imported && <p role="status" className="mt-3 text-sm text-muted">{imported}</p>}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

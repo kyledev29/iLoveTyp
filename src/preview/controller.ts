@@ -1,5 +1,6 @@
 import { createTypstRenderer, type RenderSession, type TypstRenderer } from "@myriaddreamin/typst.ts/renderer";
 import { patchRoot } from "@myriaddreamin/typst.ts/render/svg/patch";
+import { nightStyles } from "./night";
 
 let rendererPromise: Promise<TypstRenderer> | null = null;
 export function getRenderer(): Promise<TypstRenderer> {
@@ -32,12 +33,13 @@ export class PreviewController {
   private stage = document.createElement("div");
   private backdrops = document.createElement("div");
   private svg: SVGSVGElement | null = null;
+  private night = document.createElement("style");
   private rects: PageRect[] = [];
 
   constructor(private container: HTMLElement, zoom: number) {
     this.stage.className = "stage";
     this.backdrops.className = "backdrops";
-    this.stage.append(this.backdrops);
+    this.stage.append(this.night, this.backdrops);
     container.replaceChildren(this.stage);
     this.setZoom(zoom);
   }
@@ -109,6 +111,7 @@ export class PreviewController {
     svg.style.width = "100%";
     svg.style.height = "auto";
     svg.style.display = "block";
+    this.night.textContent = nightStyles(svg);
 
     this.backdrops.replaceChildren(...this.rects.map((r) => {
       const d = document.createElement("div");

@@ -287,7 +287,10 @@ export function SettingsDialog({ onClose, initial = "general" }: { onClose: () =
         <Select label={t("settings.defaultZoom")} value={s.defaultZoom} onChange={(v) => set("defaultZoom", v)}
           options={[0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: `${v * 100}%` }))} />
       </Row>
-      <Row title={t("settings.invert")} hint={t("settings.invertHint")}><Toggle label={t("settings.invert")} checked={s.invertPreview} onChange={(v) => set("invertPreview", v)} /></Row>
+      <Row title={t("settings.invert")} hint={t("settings.invertHint")}>
+        <Select label={t("settings.invert")} value={s.darkPages} onChange={(v) => set("darkPages", v)}
+          options={(["off", "auto", "always"] as const).map((v) => ({ value: v, label: t(`settings.darkPages.${v}`) }))} />
+      </Row>
     </>,
     storage: <>
       <div className="py-3.5"><StorageStatus /></div>

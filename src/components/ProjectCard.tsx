@@ -1,3 +1,5 @@
+import { resumeConversions, useConversions } from "../project/conversion";
+import { ProgressRing } from "./ProgressRing";
 import { Copy, Download, FolderClosed, Pencil, Play, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Folder, Project } from "../storage/db";
@@ -56,12 +58,18 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
   const { t, formatDate } = useI18n();
   const { accent } = useSettings();
   const { hue: h, k } = projectHue(project.id, accent);
+  const job = useConversions().jobs[project.id];
+  const busy = !!project.conversion;
+  const failed = busy && !!job?.failed;
+  const open = failed ? () => void resumeConversions() : busy ? undefined : a.onOpen;
+  const label = !busy ? "" : failed ? t("project.retryConvert") : project.conversion!.stage === "copying" ? t("project.copying") : t("project.converting");
+  const ring = busy && <ProgressRing value={job?.progress ?? null} failed={failed} label={label} small={view === "list"} />;
   const tools = (
     <>
-      <Tool label={t("project.open")} onClick={a.onOpen}><Play size={16} /></Tool>
-      <Tool label={t("project.download")} onClick={a.onDownload}><Download size={16} /></Tool>
-      <Tool label={t("project.duplicate")} onClick={a.onDuplicate}><Copy size={16} /></Tool>
-      <Tool label={t("common.rename")} onClick={a.onRename}><Pencil size={16} /></Tool>
+      <Tool label={t("project.open")} onClick={a.onOpen} disabled={busy}><Play size={16} /></Tool>
+      <Tool label={t("project.download")} onClick={a.onDownload} disabled={busy}><Download size={16} /></Tool>
+      <Tool label={t("project.duplicate")} onClick={a.onDuplicate} disabled={busy}><Copy size={16} /></Tool>
+      <Tool label={t("common.rename")} onClick={a.onRename} disabled={busy}><Pencil size={16} /></Tool>
       <Tool label={t("common.delete")} onClick={a.onDelete}><Trash2 size={16} /></Tool>
     </>
   );
@@ -69,9 +77,10 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
   if (view === "list") {
     return (
       <div className="group flex items-center gap-4 border-b border-line px-3 py-2.5 hover:bg-sunken">
-        <button onClick={a.onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="h-8 w-6 shrink-0 rounded-sm" style={{ background: `linear-gradient(hsl(${h} ${75 * k}% 70%), hsl(${(h + 20) % 360} ${85 * k}% 42%))` }} />
+        <button onClick={open} aria-disabled={busy} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          {ring || <span className="h-8 w-6 shrink-0 rounded-sm" style={{ background: `linear-gradient(hsl(${h} ${75 * k}% 70%), hsl(${(h + 20) % 360} ${85 * k}% 42%))` }} />}
           <span className="truncate text-sm font-medium">{project.name}</span>
+          {busy && <span role="status" className="shrink-0 text-xs text-muted">{label}</span>}
         </button>
         <span className="hidden text-xs text-muted sm:block">{t("dashboard.modified", { date: formatDate(project.updatedAt) })}</span>
         <div className={`flex rounded-md bg-neutral-900/90 p-0.5 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${compact ? "" : "opacity-0"}`}>{tools}</div>
@@ -83,9 +92,11 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
     <div className={compact ? "w-full min-w-0" : "w-40"}>
       {/* A miniature of the document: its title as a Typst heading above placeholder text. */}
       <div
-        className={`sheet group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line bg-surface ${compact ? "aspect-[160/230] w-full" : "h-[230px] w-40"}`}
-        onClick={a.onOpen}
+        className={`sheet group relative flex ${busy && !failed ? "cursor-progress" : "cursor-pointer"} flex-col overflow-hidden rounded-lg border border-line bg-surface ${compact ? "aspect-[160/230] w-full" : "h-[230px] w-40"}`}
+        onClick={open}
+        aria-busy={busy && !failed}
       >
+        {busy && <div className="absolute inset-0 flex items-center justify-center bg-surface/80">{ring}</div>}
         <div className="h-1 shrink-0" style={{ background: `hsl(${h} ${75 * k}% 50%)` }} />
         <div className="p-3">
           <div className="line-clamp-3 break-words font-mono text-sm font-semibold leading-snug">
@@ -100,7 +111,7 @@ export function ProjectCard({ project, view, compact, ...a }: { project: Project
         </div>
       </div>
       <div className="mt-2 truncate text-sm" title={project.name}>{project.name}</div>
-      <div className="truncate text-xs text-muted">{formatDate(project.updatedAt)}</div>
+      <div role={busy ? "status" : undefined} className="truncate text-xs text-muted">{busy ? label : formatDate(project.updatedAt)}</div>
     </div>
   );
 }

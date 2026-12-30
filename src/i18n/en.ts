@@ -130,8 +130,9 @@ export const en = {
     compileDelayHint: "Pause before recompiling while you type. Lower is faster but uses more CPU.",
     defaultZoom: "Default zoom",
     defaultZoomHint: "100% fits the page to the width of the preview.",
-    invert: "Invert preview in dark mode",
-    invertHint: "Show dark pages with light text. Colours of images are inverted too.",
+    invert: "Dark preview pages",
+    darkPages: { off: "Off", auto: "When the app is dark", always: "Always" },
+    invertHint: "Inverts lightness only: colours keep their hue, images are left as they are. Exported files are not affected.",
     offline: {
       title: "App resources",
       ready: "App resources are saved ({size}, version {version}). The app works without internet.",
@@ -268,6 +269,7 @@ export const en = {
     import: "Import", importHint: "Word, Markdown, LaTeX, HTML, EPUB, images, ZIP, a full backup and more",
     importing: "Importing {name}…", imported: "Imported {count} project(s).",
     importFailed: "Could not import: {message}",
+    convertingTitle: "Still converting", convertingBody: "This project opens by itself when the conversion is done.",
     search: "Search in projects",
     emptyProject: "Empty project",
     emptyProjectHint: "Start from scratch",
@@ -299,6 +301,7 @@ export const en = {
     loadError: "Could not read your projects from this browser. Reload the page and try again.",
   },
   project: {
+    copying: "Copying files…", converting: "Converting…", retryConvert: "Failed. Click to retry",
     newTitle: "New empty project",
     folderTitle: "New folder",
     renameTitle: "Rename project",

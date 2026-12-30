@@ -4,7 +4,8 @@ import { useIsMobile, useSettings } from "./storage/settings";
 import { startOfflineDownload } from "./offline/assets";
 import Setup from "./pages/Setup";
 import Dashboard from "./pages/Dashboard";
-import Editor from "./pages/Editor";
+import ProjectGate from "./components/ProjectGate";
+import { resumeConversions } from "./project/conversion";
 
 const Packages = lazy(() => import("./pages/Packages"));
 
@@ -16,10 +17,12 @@ export default function App() {
   // Skipped on the setup screen: its update mode purges every cache first and would
   // race against a download started here.
   useEffect(() => { if (setupDone && !route.startsWith("/setup")) void startOfflineDownload(); }, [setupDone, route]);
+  // Imports cut short by a closed tab or a reload start over.
+  useEffect(() => { void resumeConversions(); }, []);
   useEffect(() => { document.documentElement.dataset.layout = mobile ? "mobile" : "desktop"; }, [mobile]);
 
   const m = route.match(/^\/project\/([\w-]+)$/);
-  if (m) return <Editor key={m[1]} id={m[1]} />;
+  if (m) return <ProjectGate key={m[1]} id={m[1]} />;
   // First visit: always show the setup wizard until it is completed.
   // #/setup?update=1 is the repair screen behind Settings → Update.
   if (!setupDone || route.startsWith("/setup")) {

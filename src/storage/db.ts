@@ -7,6 +7,16 @@ export interface Project {
   folderId: string | null;
   createdAt: number;
   updatedAt: number;
+  /** Present while an import is unfinished; such a project cannot be opened. */
+  conversion?: Conversion;
+}
+export interface Conversion {
+  stage: "copying" | "converting";
+  /** Document to convert; "" means only a starter file is needed. */
+  source: string;
+  /** Files the conversion writes, recorded before writing so that a re-run can remove them. */
+  outputs: string[];
+  attempts: number;
 }
 export interface Folder {
   id: string;
@@ -60,9 +70,9 @@ export const getProject = (id: string) => run<Project | undefined>("projects", "
 const putProject = (p: Project) => run("projects", "readwrite", (s) => s.put(p));
 const putFolder = (f: Folder) => run("folders", "readwrite", (s) => s.put(f));
 
-export async function createProject(name: string, folderId: string | null, withFiles = true): Promise<Project> {
+export async function createProject(name: string, folderId: string | null, withFiles = true, extra: Partial<Project> = {}): Promise<Project> {
   const now = Date.now();
-  const p: Project = { id: crypto.randomUUID(), name, folderId, createdAt: now, updatedAt: now };
+  const p: Project = { id: crypto.randomUUID(), name, folderId, createdAt: now, updatedAt: now, ...extra };
   if (withFiles) await createProjectFiles(p.id);
   await putProject(p);
   return p;
@@ -70,6 +80,10 @@ export async function createProject(name: string, folderId: string | null, withF
 export async function touchProject(id: string) {
   const p = await getProject(id);
   if (p) await putProject({ ...p, updatedAt: Date.now() });
+}
+export async function setConversion(id: string, conversion: Conversion | undefined) {
+  const p = await getProject(id);
+  if (p) await putProject({ ...p, conversion });
 }
 export async function renameProject(p: Project, name: string) {
   await putProject({ ...p, name, updatedAt: Date.now() });
