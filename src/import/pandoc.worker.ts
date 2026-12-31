@@ -19,7 +19,7 @@ ctx.onmessage = async (e: MessageEvent<PandocRequest>) => {
     // for text formats pandoc would replace every picture it cannot read itself with its caption.
     const container = /^(docx|odt|pptx|xlsx|epub|fb2|rtf|ipynb)$/.test(from);
     if (from === "html") inputs[name] = new Blob([plainImageSources(new TextDecoder().decode(files[name]))]);
-    const read = await instance.convert({ from, to: "json", "input-files": [name], ...(container ? { "extract-media": "media" } : {}) }, null, inputs);
+    const read = await instance.convert({ from, to: "json", "input-files": [name], ...(container ? { "extract-media": "assets" } : {}) }, null, inputs);
     if (!read.stdout) throw new Error(read.stderr.trim() || "Pandoc produced no output");
     const media: Record<string, Uint8Array> = {};
     for (const [p, blob] of Object.entries(read.mediaFiles)) media[p] = new Uint8Array(await (blob as Blob).arrayBuffer());

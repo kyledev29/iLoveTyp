@@ -1,8 +1,26 @@
 import { checkProjectSize, isBackup, readZip, type ZipItem } from "../lib/zipImport";
 import { createFolder, listFolders } from "../storage/db";
 import { createDir, writeFile } from "./fs";
+import type { Picked } from "../lib/folderImport";
 import { startImport } from "./conversion";
 import { mainDocument, readerFor } from "../import/formats";
+
+/** A folder dropped from the file manager: one project that keeps its structure. */
+export interface DroppedFolder { name: string; items: ZipItem[] }
+
+export function droppedFolders(picked: Picked): DroppedFolder[] {
+  return picked.dirs.filter((d) => !d.includes("/")).map((name) => {
+    const inside = (p: string) => p.startsWith(`${name}/`);
+    const strip = (p: string) => p.slice(name.length + 1);
+    return {
+      name,
+      items: [
+        ...picked.dirs.filter(inside).map((d): ZipItem => ({ path: strip(d), dir: true, size: 0, read: async () => new Uint8Array() })),
+        ...picked.files.filter((f) => inside(f.path)).map(({ file, path }): ZipItem => ({ path: strip(path), dir: false, size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) })),
+      ],
+    };
+  });
+}
 
 export interface ImportResult { projects: number; failed: { name: string; message: string }[] }
 
@@ -27,7 +45,7 @@ async function importProject(name: string, items: ZipItem[], folderId: string | 
  * Every other document becomes one project too. Files that are not documents (images, .bib, ...)
  * are copied next to them, or form a project of their own when no document was picked.
  */
-export async function importFiles(files: File[], folderId: string | null, onProgress?: (name: string) => void): Promise<ImportResult> {
+export async function importFiles(files: File[], folderId: string | null, onProgress?: (name: string) => void, trees: DroppedFolder[] = []): Promise<ImportResult> {
   const result: ImportResult = { projects: 0, failed: [] };
   const attempt = async (name: string, job: () => Promise<void>) => {
     onProgress?.(name);
@@ -37,6 +55,8 @@ export async function importFiles(files: File[], folderId: string | null, onProg
     await importProject(name, items, into, convert);
     result.projects++;
   };
+
+  for (const tree of trees) await attempt(tree.name, () => add(tree.name, tree.items, folderId, {}));
 
   const zips = files.filter((f) => /\.zip$/i.test(f.name));
   for (const file of zips) {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FilePlus2, FolderPlus, Layers, LayoutGrid, List, Search, Upload } from "lucide-react";
 import { useI18n } from "../i18n";
 import { updateSettings, useIsMobile, useSettings, type LayoutMode, type SortBy, type Theme } from "../storage/settings";
@@ -15,7 +15,8 @@ import { FolderCard, ProjectCard } from "../components/ProjectCard";
 import { downloadBlob, safeFileName } from "../lib/download";
 import { useConversions } from "../project/conversion";
 import { Spinner } from "../components/Spinner";
-import { importFiles } from "../project/importer";
+import { readDrop } from "../lib/folderImport";
+import { droppedFolders, importFiles, type DroppedFolder } from "../project/importer";
 import { projectZip } from "../project/archive";
 
 type Modal =
@@ -42,12 +43,12 @@ export default function Dashboard() {
   const [imported, setImported] = useState("");
   const { errors, lost } = useConversions();
   const pickFiles = () => { if (!importing) importInput.current?.click(); };
-  const runImport = async (files: File[]) => {
-    if (!files.length) return;
+  const runImport = async (files: File[], trees: DroppedFolder[] = []) => {
+    if (!files.length && !trees.length) return;
     setNotice(""); setImported("");
-    setImporting(files[0].name);
+    setImporting(files[0]?.name ?? trees[0].name);
     try {
-      const r = await importFiles(files, folderId, setImporting);
+      const r = await importFiles(files, folderId, setImporting, trees);
       setImported(t("dashboard.imported", { count: r.projects }));
       if (r.failed.length) setNotice(t("dashboard.importFailed", { message: r.failed.map((x) => `${x.name} (${x.message})`).join("; ") }));
     } finally {
@@ -55,6 +56,29 @@ export default function Dashboard() {
       await refresh();
     }
   };
+
+  // Files and folders can be dropped anywhere on the dashboard; they go into the folder being viewed.
+  const [dragging, setDragging] = useState(false);
+  const onDrop = useRef<(dt: DataTransfer) => void>(() => undefined);
+  onDrop.current = (dt) => {
+    if (importing) return;
+    void readDrop(dt).then((picked) => { // readDrop reads the event synchronously
+      if (picked.tooMany) return setNotice(t("dashboard.dropTooMany"));
+      return runImport(picked.files.filter((f) => !f.path.includes("/")).map((f) => f.file), droppedFolders(picked));
+    });
+  };
+  useEffect(() => {
+    let internal = false; // a drag that started inside the page is not an upload
+    const carries = (e: DragEvent) => !internal && !!e.dataTransfer?.types.includes("Files");
+    const start = () => { internal = true; };
+    const end = () => { internal = false; setDragging(false); };
+    const over = (e: DragEvent) => { if (carries(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = "copy"; setDragging(true); } };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setDragging(false); };
+    const drop = (e: DragEvent) => { setDragging(false); if (carries(e)) { e.preventDefault(); onDrop.current(e.dataTransfer!); } };
+    const events = { dragstart: start, dragend: end, dragenter: over, dragover: over, dragleave: leave, drop } as const;
+    for (const [name, fn] of Object.entries(events)) window.addEventListener(name, fn as EventListener);
+    return () => { for (const [name, fn] of Object.entries(events)) window.removeEventListener(name, fn as EventListener); };
+  }, []);
 
   const downloadProject = async (p: Project) => {
     setNotice("");
@@ -145,6 +169,14 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-full flex-col">
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-bg/80 p-6">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-accent">
+            <Upload size={32} className="text-accent" />
+            <p className="text-sm font-medium">{t("dashboard.dropHint")}</p>
+          </div>
+        </div>
+      )}
       <TopBar compact={mobile} menus={menus} leading={<BrandNavigation mode="logo" />} center={<>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("dashboard.myProjects")}</span></>} right={<Badge>{t("app.unofficial")}</Badge>} />
       <div className="flex min-h-0 flex-1">
       <AppRail current="projects" onSettings={() => openModal({ kind: "settings" })} tools={

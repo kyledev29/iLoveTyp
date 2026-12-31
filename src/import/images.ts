@@ -1,6 +1,6 @@
 /**
  * Makes every image in a pandoc AST something Typst can load: a file of the project, a data URI
- * or a downloaded picture saved under media/. What cannot be had stays as a link, never silently lost.
+ * or a downloaded picture saved under assets/media/. What cannot be had stays as a link, never silently lost.
  */
 type Node = { t: string; c?: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -30,7 +30,7 @@ async function save(ctx: ImageContext, prefix: string, bytes: Uint8Array): Promi
   const ext = sniff(bytes);
   if (!ext || bytes.length > MAX_BYTES) throw new Error("not a usable picture");
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-  const name = `media/${prefix}-${Array.from(digest.subarray(0, 8), (x) => x.toString(16).padStart(2, "0")).join("")}.${ext}`;
+  const name = `assets/media/${prefix}-${Array.from(digest.subarray(0, 8), (x) => x.toString(16).padStart(2, "0")).join("")}.${ext}`;
   ctx.media[name] = bytes;
   return name;
 }
