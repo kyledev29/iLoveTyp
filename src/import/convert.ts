@@ -1,7 +1,7 @@
 import type { PandocReply, PandocRequest } from "./pandoc.worker";
 
 export interface Converter {
-  run(from: string, name: string, files: Record<string, Uint8Array>): Promise<Extract<PandocReply, { ok: true }>>;
+  run(from: string, name: string, files: Record<string, Uint8Array>, images: PandocRequest["images"]): Promise<Extract<PandocReply, { ok: true }>>;
   close(): void;
 }
 
@@ -11,7 +11,7 @@ export function createConverter(): Converter {
   const close = () => { worker?.terminate(); worker = null; };
   return {
     close,
-    run(from, name, files) {
+    run(from, name, files, images) {
       worker ??= new Worker(new URL("./pandoc.worker.ts", import.meta.url), { type: "module" });
       const w = worker;
       return new Promise((resolve, reject) => {
@@ -20,7 +20,7 @@ export function createConverter(): Converter {
           else { close(); reject(new Error(e.data.error)); } // a failed Haskell runtime is not reused
         };
         w.onerror = (e) => { close(); reject(new Error(e.message || "Pandoc stopped (out of memory?)")); };
-        w.postMessage({ baseUrl: new URL(import.meta.env.BASE_URL, location.href).href, from, name, files } satisfies PandocRequest);
+        w.postMessage({ baseUrl: new URL(import.meta.env.BASE_URL, location.href).href, from, name, files, images } satisfies PandocRequest);
       });
     },
   };

@@ -273,6 +273,7 @@ export const en = {
     import: "Import", importHint: "Word, Markdown, LaTeX, HTML, EPUB, images, ZIP, a full backup and more",
     imported: "Imported {count} project(s).",
     importFailed: "Could not import: {message}",
+    lostImages: "Some images could not be included (a link or caption is kept): {list}",
     convertingTitle: "Importing…", convertingBody: "This project opens by itself when the import is done.",
     search: "Search in projects",
     emptyProject: "Empty project",

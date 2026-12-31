@@ -10,9 +10,9 @@ import { createConverter } from "../import/convert";
 import { extOf, readerFor } from "../import/formats";
 
 export interface Job { failed?: boolean }
-interface State { jobs: Record<string, Job>; errors: string[] }
+interface State { jobs: Record<string, Job>; errors: string[]; lost: string[] }
 
-let state: State = { jobs: {}, errors: [] };
+let state: State = { jobs: {}, errors: [], lost: [] };
 const listeners = new Set<() => void>();
 const emit = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((f) => f()); };
 const report = (id: string, job: Job | null) => {
@@ -147,7 +147,9 @@ async function convert(id: string) {
           // The document and its neighbours, for \input, .bib and the like.
           if (f.path === job.source || /\.(tex|sty|bib|csl|md|rst|org)$/i.test(local)) inputs[local] = await readFile(id, f.path);
         }
-        const r = await pandoc.run(readerFor(job.source)!, job.source.slice(dir.length), inputs);
+        const r = await pandoc.run(readerFor(job.source)!, job.source.slice(dir.length), inputs,
+          { dir, existing: originals.map((f) => f.path) });
+        if (r.lost) emit({ lost: [...state.lost, `${project.name}: ${r.lost}`] });
         text = r.typst;
         for (const [path, bytes] of Object.entries(r.media)) if (!taken.has((dir + path).toLowerCase())) outputs.push([dir + path, bytes]);
       } catch (e) {
