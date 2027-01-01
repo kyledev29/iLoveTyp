@@ -249,10 +249,14 @@ export function SettingsDialog({ onClose, initial = "general" }: { onClose: () =
         <Segmented<LayoutMode> label={t("settings.layout")} value={s.layoutMode} onChange={(v) => set("layoutMode", v)}
           options={(["auto", "desktop", "mobile"] as const).map((v) => ({ value: v, label: t(`settings.layouts.${v}`) }))} />
       </Row>
-      <Row title={t("settings.autosave")} hint={t("settings.autosaveHint")}>
+      <Row title={t("settings.saving")} hint={t("settings.savingHint")}>
+        <Segmented<"auto" | "manual"> label={t("settings.saving")} value={s.autoSave ? "auto" : "manual"} onChange={(v) => set("autoSave", v === "auto")}
+          options={[{ value: "auto", label: t("settings.savingAuto") }, { value: "manual", label: t("settings.savingManual") }]} />
+      </Row>
+      {s.autoSave && <Row title={t("settings.autosave")} hint={t("settings.autosaveHint")}>
         <Select label={t("settings.autosave")} value={s.autosaveDelay} onChange={(v) => set("autosaveDelay", v)}
           options={[300, 600, 1000, 2000, 5000].map((v) => ({ value: v, label: `${v} ms` }))} />
-      </Row>
+      </Row>}
       <Row title={t("settings.rerunSetup")} hint={t("settings.rerunSetupHint")}><Button onClick={() => { updateSettings({ setupDone: false }); location.hash = "#/"; onClose(); }}>{t("settings.rerunSetup")}</Button></Row>
       <Row title={t("settings.reset")} hint={t("settings.resetHint")}>
         {confirmReset

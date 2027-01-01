@@ -37,7 +37,7 @@ import { MAX_BYTES, MAX_FILES, hasDirectory, pickedFromInput, planImport, readDr
 import { exportPdf as exportPdfFile } from "../project/exporter";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { Button, BrandNavigation } from "../components/ui";
-import { navigate } from "../router";
+import { navigate, setLeaveGuard } from "../router";
 
 // Markdown rendering and the PDF viewer are only fetched when such a file is opened.
 const MarkdownPreview = lazy(() => import("../editor/MarkdownPreview").then((m) => ({ default: m.MarkdownPreview })));
@@ -106,6 +106,7 @@ export default function EditorPage({ id }: { id: string }) {
   const inbox = useRef<SyncMessage[]>([]);
   const post = useCallback((m: SyncMessage) => channel.current?.postMessage(m), []);
   const [saveError, setSaveError] = useState("");
+  const [unsaved, setUnsaved] = useState(false);
   const editor = useRef<CodeEditorHandle>(null);
   const mdPreview = useRef<MarkdownPreviewHandle>(null);
   const pageHost = useRef<HTMLDivElement>(null);
@@ -180,10 +181,10 @@ export default function EditorPage({ id }: { id: string }) {
 
   /* ---------- saving ---------- */
   /** Saves run one after another. A file stays in `dirty` until it is really on disk. */
-  const flush = useCallback(() => {
-    window.clearTimeout(timers.current.save);
+  const flush = useCallback((only?: string[]) => {
+    if (!only) window.clearTimeout(timers.current.save);
     const job = saving.current.catch(() => undefined).then(async () => {
-      const paths = [...dirty.current];
+      const paths = only ? only.filter((p) => dirty.current.has(p)) : [...dirty.current];
       if (!paths.length) return;
       try {
         for (const p of paths) {
@@ -193,6 +194,7 @@ export default function EditorPage({ id }: { id: string }) {
           catch (e) { dirty.current.add(p); throw e; }
         }
         await touchProject(id);
+        setUnsaved(dirty.current.size > 0);
         setSaveError("");
       } catch (e) {
         setSaveError(e instanceof Error ? e.message : String(e));
@@ -206,13 +208,23 @@ export default function EditorPage({ id }: { id: string }) {
   const autosave = useCallback(() => { void flush().catch(() => undefined); }, [flush]);
 
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === "hidden") autosave(); };
+    const auto = () => settingsRef.current.autoSave;
+    const onHide = () => { if (document.visibilityState === "hidden" && auto()) autosave(); };
     // Ask before leaving while something could not be saved yet.
-    const onUnload = (e: BeforeUnloadEvent) => { if (dirty.current.size) e.preventDefault(); autosave(); };
+    const onUnload = (e: BeforeUnloadEvent) => { if (dirty.current.size) e.preventDefault(); if (auto()) autosave(); };
     addEventListener("visibilitychange", onHide);
     addEventListener("beforeunload", onUnload);
     return () => { removeEventListener("visibilitychange", onHide); removeEventListener("beforeunload", onUnload); autosave(); };
   }, [autosave]);
+
+  // Manual mode: ask before leaving the project with unsaved changes. The unmount save above then has nothing to do.
+  useEffect(() => setLeaveGuard(() => {
+    if (settingsRef.current.autoSave || !dirty.current.size) return true;
+    const discard = window.confirm(t("editor.status.leaveUnsaved"));
+    if (discard) dirty.current.clear();
+    return discard;
+  }), [t]);
+  useEffect(() => { if (settings.autoSave) autosave(); }, [settings.autoSave, autosave]);
 
   /* ---------- compiling ---------- */
   const run = useCallback(async (full = false): Promise<void> => {
@@ -259,7 +271,7 @@ export default function EditorPage({ id }: { id: string }) {
     contents.current.set(path, data);
     dirty.current.add(path);
     void getCompiler().client.setFile(path, data);
-    try { await flush(); } finally { post({ type: "file", path, data }); }
+    try { await flush(settingsRef.current.autoSave ? undefined : [path]); } finally { post({ type: "file", path, data }); }
   }, [flush, post]);
 
   const onEdit = useCallback((text: string) => {
@@ -267,12 +279,13 @@ export default function EditorPage({ id }: { id: string }) {
     if (!path) return;
     contents.current.set(path, text);
     dirty.current.add(path);
+    setUnsaved(true);
     void getCompiler().client.setFile(path, text);
     post({ type: "file", path, data: text });
     if (settingsRef.current.compileMode === "typing") scheduleCompile();
     scheduleRev();
     window.clearTimeout(timers.current.save);
-    timers.current.save = window.setTimeout(autosave, settingsRef.current.autosaveDelay);
+    if (settingsRef.current.autoSave) timers.current.save = window.setTimeout(autosave, settingsRef.current.autosaveDelay);
   }, [autosave, post, scheduleCompile]);
 
   const applyJump = () => {
@@ -888,6 +901,12 @@ export default function EditorPage({ id }: { id: string }) {
         leading={<BrandNavigation mode="back" onClick={() => navigate("/")} label={t("editor.back")} />}
         center={mobile ? <span className="text-fg">{project?.name}</span> : <>{project?.name} <span className="mx-1">›</span> <span className="text-fg">{active || "—"}</span></>}
         right={<>
+          {!settings.autoSave && (
+            <button onClick={() => void saveNow()} disabled={!unsaved} title="Ctrl + S"
+              className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg disabled:bg-sunken disabled:text-muted">
+              {unsaved ? t("editor.file.save") : t("editor.status.saved")}
+            </button>
+          )}
           <span className="hidden min-w-36 text-right text-xs tabular-nums text-muted lg:inline-block" aria-live="polite">
             {status.compiling ? t("editor.status.compiling") : status.failed ? t("editor.status.failed") : status.ms !== undefined ? t("editor.status.compiled", { ms: status.ms }) : ""}
           </span>

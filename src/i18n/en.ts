@@ -107,6 +107,8 @@ export const en = {
     layoutHint: "Auto switches to the single-area mobile layout on narrow screens. Desktop and Mobile force one of them.",
     layouts: { auto: "Auto", desktop: "Desktop", mobile: "Mobile" },
     languageHint: "More languages can be added as translations are contributed.",
+    saving: "Saving", savingAuto: "Automatic", savingManual: "Manual",
+    savingHint: "Manual: changes are written when you press Save or Ctrl+S. Renaming or deleting files and exporting also save.",
     autosave: "Autosave delay",
     autosaveHint: "How long to wait after you stop typing before saving to this device.",
     rerunSetup: "Run the setup wizard again",
@@ -384,6 +386,7 @@ export const en = {
       headingCycle: "Heading (text → H3 → H2 → H1 → text)", headingMenu: "Heading style", normalText: "Normal text", headingLevel: "Heading {level}",
     },
     status: {
+      saved: "Saved", leaveUnsaved: "You have unsaved changes. Leave without saving them?",
       saveFailed: "Your changes are not saved yet: {message}. Keep this tab open, free some space and try again.",
       loadingEngine: "Loading the Typst engine…", loadingHint: "The first start downloads about 27 MB. It is cached for offline use afterwards.",
       engineFailed: "The Typst engine could not start.", retry: "Retry",

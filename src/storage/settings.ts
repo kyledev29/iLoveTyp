@@ -37,6 +37,8 @@ export interface Settings {
   compileMode: CompileMode;
   compileDelay: number;
   autosaveDelay: number;
+  /** Off: files are written only by Save (and by file operations and export, which need them on disk). */
+  autoSave: boolean;
 }
 
 export const DEFAULT_ACCENT = "#0e7c86";
@@ -63,6 +65,7 @@ export const defaults: Settings = {
   compileMode: "typing",
   compileDelay: 150,
   autosaveDelay: 600,
+  autoSave: true,
 };
 
 const KEY = "ilovetyp.settings.v1";
