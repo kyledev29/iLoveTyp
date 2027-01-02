@@ -32,7 +32,7 @@ import { TopBar } from "../components/TopBar";
 import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
 import { ConflictDialog } from "../components/ConflictDialog";
-import { FontManager } from "../components/fonts/FontManager";
+import type { FontView } from "../components/fonts/state";
 import { fontRule, isProjectFont } from "../fonts/paths";
 import { changedFiles, type FontTarget, type ProjectFile } from "../fonts/project";
 import { resolveConflicts, type Ask, type Conflict, type Incoming } from "../project/conflicts";
@@ -47,6 +47,7 @@ import { navigate, setLeaveGuard } from "../router";
 // Markdown rendering and the PDF viewer are only fetched when such a file is opened.
 const MarkdownPreview = lazy(() => import("../editor/MarkdownPreview").then((m) => ({ default: m.MarkdownPreview })));
 const PdfViewer = lazy(() => import("../editor/PdfViewer"));
+const FontStore = lazy(() => import("../components/fonts/FontStore").then((m) => ({ default: m.FontStore })));
 
 type PanelId = "files" | "search" | "outline" | "improve";
 type Layout = "both" | "editor" | "preview";
@@ -92,6 +93,7 @@ export default function EditorPage({ id }: { id: string }) {
   const [split, setSplit] = useState(0.5);
   const [zoom, setZoom] = useState(settings.defaultZoom);
   const [dlg, setDlg] = useState<Dlg>(null);
+  const [fontView, setFontView] = useState<FontView>({ page: "browse" });
   const [rev, setRev] = useState(0);
   const [retry, setRetry] = useState(0);
   const [gen, setGen] = useState(0);
@@ -1164,10 +1166,13 @@ export default function EditorPage({ id }: { id: string }) {
       <input ref={(el) => { folderInput.current = el; el?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(e) => { void importPicked(pickedFromInput(Array.from(e.target.files ?? [])), uploadDir.current); e.target.value = ""; }} />
 
       {presenting && <Presenter svg={presenting.svg} pages={ctrl.current?.pages ?? []} start={presenting.start} onClose={() => setPresenting(null)} />}
+      {/* Over the editor rather than a page change: the editor keeps its state, and what is added compiles at once. */}
       {dlg?.kind === "fonts" && (
-        <Dialog title={t("fonts.title")} size="xl" onClose={() => { if (!conflict) setDlg(null); }}>
-          <FontManager target={fontTarget} />
-        </Dialog>
+        <div role="dialog" aria-modal="true" aria-label={t("fonts.title")} className="fixed inset-0 z-40">
+          <Suspense fallback={<div className="h-full bg-bg" />}>
+            <FontStore target={fontTarget} view={fontView} onView={setFontView} onBack={() => setDlg(null)} right={<span className="max-w-40 truncate pr-3 text-sm text-muted">{project?.name}</span>} />
+          </Suspense>
+        </div>
       )}
       {dlg?.kind === "settings" && <SettingsDialog onClose={() => setDlg(null)} />}
       {dlg?.kind === "confirm" && (

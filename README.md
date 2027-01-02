@@ -49,7 +49,8 @@ PDF and legacy `.doc` text is not converted.
 - Dashboard and editor share one menu bar; menus change with the page. The setup wizard has none.
 - Live preview with page gaps, zoom, presentation mode (current page or from the start), PDF/SVG/PNG export.
 - File manager: folders, inline create/rename (F2), drag and drop, context menu, tabs, upload by drop.
-- Font manager (`#/fonts`, or the Fonts button inside the editor): search the Google Fonts index, preview, download
+- Font manager (`#/fonts`, or the Fonts button inside the editor): browse the Google Fonts index with live specimens,
+  filters for writing system, language and style, and a page per family with a type tester and glyphs; download
   for offline use, import your own TTF/OTF, and add to a project. Project fonts live in `compiler/fonts/`, so they
   travel with ZIP exports and backups, and are given to the running compiler without restarting it.
 - Nothing is overwritten silently: when a name is taken, the editor asks to replace, keep both, skip or cancel.

@@ -4,6 +4,8 @@ import { createTypstCompiler, createTypstFontBuilder } from "@myriaddreamin/typs
 import { loadFonts } from "@myriaddreamin/typst.ts/options.init";
 import { fontGroup, fontSlug, isProjectFont } from "../src/fonts/paths.ts";
 import { parseFontIndex } from "../src/fonts/catalog.ts";
+import { NO_FILTERS, filterFonts, sampleFor } from "../src/fonts/filter.ts";
+import { codePoints } from "../src/fonts/cmap.ts";
 import { fetchVerified } from "../src/fonts/download.ts";
 
 let failed = 0;
@@ -22,6 +24,22 @@ const index = parseFontIndex({ schema: 1, base_url: "https://a/", fallback_base_
 ] });
 eq("unsafe paths and addresses are dropped", [index.bases, index.entries.map((e) => [e.family, e.subsets])], [["https://a/"], [["Ok", ["vietnamese"]]]]);
 try { parseFontIndex({ schema: 2, families: [] }); eq("unknown schema refused", false, true); } catch { eq("unknown schema refused", true, true); }
+
+console.log("\n■ filters, samples, glyphs");
+const idx = parseFontIndex({ schema: 1, base_url: "https://a/",
+  languages: [{ id: "vi_Latn", name: "Vietnamese", script: "Latn" }, { id: "th_Thai", name: "Thai", script: "Thai" }],
+  samples: { Latn: { text: "latin", language: "en_Latn" }, Thai: { text: "ไทย", language: "th_Thai" } },
+  families: [
+    { family: "Zed", categories: ["SERIF"], scripts: ["Latn"], languages: [0], files: [file("ofl/z/z.ttf")] },
+    { family: "Able", categories: ["SANS_SERIF"], scripts: ["Thai"], languages: [1], sample_script: "Thai", files: [file("ofl/a/a.ttf"), { ...file("ofl/a/i.ttf"), style: "italic" }] },
+  ] });
+const names = (f: Partial<typeof NO_FILTERS>) => filterFonts(idx, { ...NO_FILTERS, ...f }, "name").map((e) => e.family);
+eq("language, script, category, italic", [names({ language: "vi_Latn" }), names({ script: "Thai" }), names({ categories: ["SERIF"] }), names({ italic: true }), names({})], [["Zed"], ["Able"], ["Zed"], ["Able"], ["Able", "Zed"]]);
+eq("sample follows the language, then the script, then the family", [
+  sampleFor(idx, null, { language: "vi_Latn", script: "" }).startsWith("Tất cả"), sampleFor(idx, null, { language: "", script: "Thai" }), sampleFor(idx, idx.entries[1], { language: "", script: "" }),
+], [true, "ไทย", "ไทย"]);
+const chars = codePoints(new Uint8Array(readFileSync("public/fonts/DejaVuSansMono.ttf")));
+eq("glyphs from the cmap table", [chars.includes(65), chars.includes(0x1eac), chars.includes(0x1ebf), codePoints(new Uint8Array([1, 2])).length], [true, true, false, 0]);
 
 const bytes = new TextEncoder().encode("font");
 const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");

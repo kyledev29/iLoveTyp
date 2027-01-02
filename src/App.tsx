@@ -31,6 +31,6 @@ export default function App() {
     return <Setup update={update} />;
   }
   if (/^\/packages(\/|\?|$)/.test(route)) return <Suspense fallback={null}><Packages route={route} /></Suspense>;
-  if (route === "/fonts") return <Suspense fallback={null}><Fonts /></Suspense>;
+  if (/^\/fonts(\/|$)/.test(route)) return <Suspense fallback={null}><Fonts route={route} /></Suspense>;
   return <Dashboard />;
 }

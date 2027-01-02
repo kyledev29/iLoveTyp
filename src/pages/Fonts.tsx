@@ -2,30 +2,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { useIsMobile } from "../storage/settings";
-import { lastOutsideRoute, leavePackages } from "../router";
+import { lastOutsideRoute, leavePackages, navigate } from "../router";
 import { listProjects, touchProject, type Project } from "../storage/db";
 import { listFiles, listTree, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
 import { openSync, type SyncMessage } from "../project/sync";
 import { resolveConflicts, type Ask, type Conflict } from "../project/conflicts";
 import { isProjectFont } from "../fonts/paths";
 import { changedFiles, type FontTarget, type ProjectFile } from "../fonts/project";
-import { TopBar } from "../components/TopBar";
-import { AppRail } from "../components/AppRail";
-import { BrandNavigation } from "../components/ui";
-import { SettingsDialog } from "../components/SettingsDialog";
 import { ConflictDialog } from "../components/ConflictDialog";
-import { FontManager } from "../components/fonts/FontManager";
-import { refreshFontCatalog } from "../fonts/catalog";
+import { FontStore } from "../components/fonts/FontStore";
+import type { FontView } from "../components/fonts/state";
 
 type Answer = Awaited<ReturnType<Ask>>;
 
-export default function Fonts() {
+const viewOf = (route: string): FontView => {
+  const font = /^\/fonts\/f\/(.+)$/.exec(route);
+  if (font) { try { return { page: "font", family: decodeURIComponent(font[1]) }; } catch { /* a mangled address */ } }
+  return { page: route === "/fonts/downloaded" ? "downloaded" : route === "/fonts/project" ? "project" : "browse" };
+};
+const hashOf = (v: FontView) => (v.page === "font" ? `/fonts/f/${encodeURIComponent(v.family)}` : v.page === "browse" ? "/fonts" : `/fonts/${v.page}`);
+
+export default function Fonts({ route }: { route: string }) {
   const { t } = useI18n();
   const mobile = useIsMobile();
   const [projects, setProjects] = useState<Project[]>([]);
   const [id, setId] = useState(() => /^\/project\/([\w-]+)$/.exec(lastOutsideRoute())?.[1] ?? "");
   const [files, setFiles] = useState<FileEntry[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [conflict, setConflict] = useState<(Conflict & { done: (a: Answer) => void }) | null>(null);
   const pending = useRef<((a: Answer) => void) | null>(null);
   useEffect(() => () => pending.current?.(null), []);
@@ -76,23 +78,16 @@ export default function Fonts() {
   } : null;
 
   return (
-    <div className="flex h-full flex-col">
-      <TopBar compact={mobile} menus={[{ label: t("fonts.title"), items: [{ label: t("fonts.refresh"), onClick: () => void refreshFontCatalog() }, "sep", { label: t("store.menu.back"), onClick: leavePackages }] }]}
-        leading={<BrandNavigation mode="back" label={t("store.menu.back")} onClick={leavePackages} />}
-        center={mobile ? <span className="text-fg">{t("fonts.title")}</span> : <>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("fonts.title")}</span></>}
-        right={<label className="flex items-center gap-2 text-sm text-muted">
+    <>
+      <FontStore target={target} view={viewOf(route)} onView={(v) => navigate(hashOf(v))} onBack={leavePackages}
+        right={<label className="flex items-center gap-2 pr-2 text-sm text-muted">
           {!mobile && t("fonts.project")}
           <select aria-label={t("fonts.project")} value={target ? id : ""} onChange={(e) => setId(e.target.value)} className={`${mobile ? "max-w-28" : "max-w-40"} rounded-md border border-line bg-surface px-2 py-1 text-fg`}>
             <option value="">{t("fonts.chooseProject")}</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>} />
-      <div className="flex min-h-0 flex-1">
-        <AppRail current="fonts" onSettings={() => setSettingsOpen(true)} />
-        <main className="min-w-0 flex-1"><div className="mx-auto h-full max-w-5xl"><FontManager key={id} target={target} /></div></main>
-      </div>
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {conflict && <ConflictDialog conflict={conflict} onAnswer={conflict.done} />}
-    </div>
+    </>
   );
 }
