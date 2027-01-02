@@ -33,8 +33,9 @@ import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
 import { ConflictDialog } from "../components/ConflictDialog";
 import type { FontView } from "../components/fonts/state";
-import { fontRule, isProjectFont } from "../fonts/paths";
-import { changedFiles, type FontTarget, type ProjectFile } from "../fonts/project";
+import { PROJECT_FONTS, fontRule, fontSlug, isFontFile, isProjectFont } from "../fonts/paths";
+import { useLibraryFonts } from "../fonts/library";
+import { usedFonts } from "../fonts/vendor";
 import { resolveConflicts, type Ask, type Conflict, type Incoming } from "../project/conflicts";
 import { ExportDialog } from "../components/ExportDialog";
 import { downloadBlob as download } from "../lib/download";
@@ -451,28 +452,39 @@ export default function EditorPage({ id }: { id: string }) {
     scheduleCompile();
   };
 
-  /* ---------- project fonts (compiler/fonts) ---------- */
-  // The compiler picks these files up by itself; this only lets the font manager read and change them.
-  const fontFiles = useMemo(() => files.filter((f) => isProjectFont(f.path)), [files]);
-  const fontTarget: FontTarget = {
-    files: fontFiles,
-    read: (path) => readFile(id, path),
-    add: async (incoming: ProjectFile[]) => {
-      await flush();
-      const fresh = await changedFiles(incoming, new Set((await listTree(id)).files.map((f) => f.path)), (p) => readFile(id, p));
-      const targets = await resolveTargets(fresh.map((f) => ({ path: f.path, kind: "file" as const })));
-      if (!targets) return false;
-      for (const [i, f] of fresh.entries()) if (targets[i]) await replaceFile(targets[i]!, decodeFile(targets[i]!, f.data));
-      await refreshTree();
-      scheduleCompile();
-      return true;
-    },
-    remove: (path) => remove(path),
-    insert: active.endsWith(".typ") ? (family) => {
-      const v = editor.current?.view();
-      if (v) insertBlock(v, "typst", fontRule(family));
-      setDlg(null);
-    } : undefined,
+  /* ---------- installed fonts ---------- */
+  // Fonts are installed for every project. The ones this project's sources ask for are copied into compiler/fonts,
+  // where the compiler picks them up and from where they travel with exports. Nothing there is ever overwritten.
+  const installedFonts = useLibraryFonts();
+  const copyingFonts = useRef(Promise.resolve());
+  const copyUsedFonts = async () => {
+    const paths = [...contents.current.keys()];
+    const sources = paths.filter((p) => p.endsWith(".typ")).map((p) => contents.current.get(p)).filter((d): d is string => typeof d === "string");
+    const copied: string[] = [];
+    for (const font of usedFonts(sources, installedFonts)) {
+      const folder = `${PROJECT_FONTS}/${fontSlug(font.family)}`;
+      if (paths.some((p) => p.startsWith(`${folder}/`) && isFontFile(p))) continue;
+      for (const f of font.files) if (!contents.current.has(`${folder}/${f.name}`)) await putFile(`${folder}/${f.name}`, decodeFile(f.name, f.data));
+      copied.push(font.family);
+    }
+    if (!copied.length) return;
+    await refreshTree();
+    setNotice(t("editor.status.fontsCopied", { names: copied.join(", ") }));
+    scheduleCompile();
+  };
+  useEffect(() => {
+    if (!files.length || !installedFonts.length) return;
+    const timer = window.setTimeout(() => {
+      copyingFonts.current = copyingFonts.current.then(copyUsedFonts).catch((e) => setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })));
+    }, 600);
+    return () => window.clearTimeout(timer);
+    // Runs after edits (rev), tree changes and installs; it reads the latest contents when it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rev, files, installedFonts]);
+  const insertFont = (name: string) => {
+    const v = editor.current?.view();
+    if (v) insertBlock(v, "typst", fontRule(name));
+    setDlg(null);
   };
 
   /* ---------- sync with other tabs ---------- */
@@ -1170,7 +1182,7 @@ export default function EditorPage({ id }: { id: string }) {
       {dlg?.kind === "fonts" && (
         <div role="dialog" aria-modal="true" aria-label={t("fonts.title")} className="fixed inset-0 z-40">
           <Suspense fallback={<div className="h-full bg-bg" />}>
-            <FontStore target={fontTarget} view={fontView} onView={setFontView} onBack={() => setDlg(null)} right={<span className="max-w-40 truncate pr-3 text-sm text-muted">{project?.name}</span>} />
+            <FontStore view={fontView} onView={setFontView} onBack={() => setDlg(null)} insert={active.endsWith(".typ") ? insertFont : undefined} />
           </Suspense>
         </div>
       )}

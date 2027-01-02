@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Download, Loader2, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Download, Loader2, Trash2, X } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { FontEntry, FontIndex } from "../../fonts/catalog";
 import { AUTO_PREVIEW_LIMIT, fileFace, regularFile } from "../../fonts/faces";
-import type { FontTarget } from "../../fonts/project";
+import type { LibraryFont } from "../../fonts/library";
 import { formatBytes } from "../../storage/persistence";
+import { Dialog } from "../Dialog";
 import { Button } from "../ui";
-import { projectFolder, type FontActions } from "./state";
-
-export const inProject = (target: FontTarget | null, family: string) => !!target?.files.some((f) => f.path.startsWith(`${projectFolder(family)}/`));
+import type { FontActions } from "./state";
 
 /** True once the element has come near the screen. */
 export function useSeen<T extends Element>() {
@@ -59,20 +58,33 @@ export function Specimen({ index, entry, text, size, clamp = 1 }: { index: FontI
   );
 }
 
-export function AddButton({ family, target, actions, onAdd, large }: { family: string; target: FontTarget | null; actions: FontActions; onAdd: () => void; /** The page of one family: its main action. In lists the buttons stay quiet so the specimens lead. */ large?: boolean }) {
+export function InstallButton({ family, installed, actions, onInstall, large }: { family: string; installed: boolean; actions: FontActions; onInstall: () => void; /** The page of one family: its main action. In lists the buttons stay quiet so the specimens lead. */ large?: boolean }) {
   const { t } = useI18n();
   const pad = large ? "!px-5 !py-2.5" : "";
   const busy = actions.busy[family];
   if (busy !== undefined) return <Button disabled className={pad} aria-live="polite"><Loader2 size={15} className="animate-spin" />{Math.round(busy * 100)}%</Button>;
-  if (inProject(target, family)) return <span className="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-accent"><Check size={16} />{t("fonts.inProject")}</span>;
-  if (!target) return null;
-  return <Button variant={large ? "primary" : "secondary"} className={pad} aria-label={`${t("fonts.add")}: ${family}`} onClick={onAdd}><Plus size={15} />{t("fonts.add")}</Button>;
+  if (installed) return <span className="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-accent"><Check size={16} />{t("fonts.isInstalled")}</span>;
+  return <Button variant={large ? "primary" : "secondary"} className={pad} aria-label={`${t("fonts.install")}: ${family}`} onClick={onInstall}><Download size={15} />{t("fonts.install")}</Button>;
 }
 
-export function DownloadButton({ family, have, actions, onDownload }: { family: string; have: boolean; actions: FontActions; onDownload: () => void }) {
+export function UninstallButton({ font, actions }: { font: LibraryFont; actions: FontActions }) {
   const { t } = useI18n();
-  if (have || actions.busy[family] !== undefined) return null;
-  return <Button aria-label={`${t("fonts.download")}: ${family}`} title={t("fonts.downloadHint")} onClick={onDownload}><Download size={15} />{t("fonts.download")}</Button>;
+  const [asking, setAsking] = useState(false);
+  const remove = () => { setAsking(false); void actions.uninstall(font.family); };
+  return (
+    <>
+      {/* A font from this device may have no other copy, so that one is asked about. */}
+      <Button aria-label={`${t("fonts.uninstall")}: ${font.family}`} onClick={() => (font.local ? setAsking(true) : remove())}><Trash2 size={15} />{t("fonts.uninstall")}</Button>
+      {asking && (
+        <Dialog title={t("fonts.uninstall")} onClose={() => setAsking(false)} footer={<>
+          <Button variant="ghost" onClick={() => setAsking(false)}>{t("common.cancel")}</Button>
+          <Button variant="danger" onClick={remove}>{t("fonts.uninstall")}</Button>
+        </>}>
+          <p className="break-words text-sm text-muted">{t("fonts.uninstallBody", { name: font.family })}</p>
+        </Dialog>
+      )}
+    </>
+  );
 }
 
 export function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {

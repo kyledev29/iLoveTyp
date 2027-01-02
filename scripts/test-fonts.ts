@@ -7,6 +7,7 @@ import { parseFontIndex } from "../src/fonts/catalog.ts";
 import { NO_FILTERS, filterFonts, sampleFor } from "../src/fonts/filter.ts";
 import { codePoints } from "../src/fonts/cmap.ts";
 import { fetchVerified } from "../src/fonts/download.ts";
+import { usedFonts } from "../src/fonts/vendor.ts";
 
 let failed = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -40,6 +41,9 @@ eq("sample follows the language, then the script, then the family", [
 ], [true, "ไทย", "ไทย"]);
 const chars = codePoints(new Uint8Array(readFileSync("public/fonts/DejaVuSansMono.ttf")));
 eq("glyphs from the cmap table", [chars.includes(65), chars.includes(0x1eac), chars.includes(0x1ebf), codePoints(new Uint8Array([1, 2])).length], [true, true, false, 0]);
+
+const installed = [{ family: "Roboto" }, { family: "Roboto Mono" }, { family: "Index Name", names: ["Typst Name"] }];
+eq("only the installed fonts the sources name are copied", usedFonts(['#set text(font: ("roboto", "Typst Name"))', "Roboto Mono in prose"], installed).map((f) => f.family), ["Roboto", "Index Name"]);
 
 const bytes = new TextEncoder().encode("font");
 const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");

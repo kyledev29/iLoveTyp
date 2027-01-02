@@ -1,12 +1,10 @@
 /** The font manager: the same frame as the package manager. The fonts page and the editor both show this. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HardDrive, LayoutGrid, RefreshCw, SlidersHorizontal, Type, WifiOff, X } from "lucide-react";
+import { HardDrive, LayoutGrid, RefreshCw, SlidersHorizontal, WifiOff, X } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { useIsMobile } from "../../storage/settings";
 import { refreshFontCatalog, useFontCatalog } from "../../fonts/catalog";
 import { useLibraryFonts } from "../../fonts/library";
-import { fontGroup } from "../../fonts/paths";
-import type { FontTarget } from "../../fonts/project";
 import { AppRail } from "../AppRail";
 import { SettingsDialog } from "../SettingsDialog";
 import { TopBar } from "../TopBar";
@@ -14,15 +12,15 @@ import { Skeleton } from "../store/parts";
 import { BrandNavigation, Button } from "../ui";
 import { Browse, FilterPanel } from "./Browse";
 import { Detail } from "./Detail";
-import { Downloaded, InProject } from "./Shelves";
+import { Installed } from "./Installed";
 import { useFontActions, type FontView } from "./state";
 
-export function FontStore({ target, view, onView, onBack, right }: { target: FontTarget | null; view: FontView; onView: (v: FontView) => void; onBack: () => void; right?: ReactNode }) {
+export function FontStore({ view, onView, onBack, insert }: { view: FontView; onView: (v: FontView) => void; onBack: () => void; /** Writes the rule for a font into the open document, when opened from one. */ insert?: (name: string) => void }) {
   const { t } = useI18n();
   const mobile = useIsMobile();
   const catalog = useFontCatalog();
   const library = useLibraryFonts();
-  const actions = useFontActions(target);
+  const actions = useFontActions();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const detail = useRef<HTMLDivElement>(null);
@@ -30,9 +28,8 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
   const entry = view.page === "font" ? index?.entries.find((e) => e.family === view.family) : undefined;
   const page = view.page === "font" && index && !entry ? "browse" : view.page;
   useEffect(() => { detail.current?.scrollTo({ top: 0 }); }, [view]);
-  const inProject = new Set(target?.files.map((f) => fontGroup(f.path))).size;
 
-  const item = (v: "browse" | "downloaded" | "project", icon: ReactNode, count?: number) => {
+  const item = (v: "browse" | "installed", icon: ReactNode, count?: number) => {
     const active = page === v || (v === "browse" && page === "font");
     return (
       <button key={v} onClick={() => onView({ page: v })} aria-current={active ? "page" : undefined}
@@ -42,7 +39,7 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
       </button>
     );
   };
-  const nav = [item("browse", <LayoutGrid size={18} />), item("downloaded", <HardDrive size={18} />, library.length), item("project", <Type size={18} />, inProject)];
+  const nav = [item("browse", <LayoutGrid size={18} />), item("installed", <HardDrive size={18} />, library.length)];
 
   // Browse stays mounted behind the other pages, so coming back finds the same place in the list.
   const pane = (on: boolean) => `min-h-0 flex-1 overflow-y-auto ${on ? "" : "hidden"}`;
@@ -51,8 +48,7 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
     <div className="flex h-full flex-col bg-bg">
       <TopBar compact={mobile} menus={[{ label: t("fonts.title"), items: [{ label: t("fonts.refresh"), onClick: () => void refreshFontCatalog() }, "sep", { label: t("store.menu.back"), onClick: onBack }] }]}
         leading={<BrandNavigation mode="back" label={t("store.menu.back")} onClick={onBack} />}
-        center={mobile ? <span className="text-fg">{t("fonts.title")}</span> : <>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("fonts.title")}</span></>}
-        right={right} />
+        center={mobile ? <span className="text-fg">{t("fonts.title")}</span> : <>{t("app.name")} <span className="mx-1">›</span> <span className="text-fg">{t("fonts.title")}</span></>} />
       <div className="flex min-h-0 flex-1">
         <AppRail current="fonts" onFonts={() => onView({ page: "browse" })} onSettings={() => setSettingsOpen(true)} />
         {!mobile && (
@@ -62,7 +58,7 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
           </aside>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          {mobile && <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-line bg-surface p-1.5 [&>button]:flex-col [&>button]:gap-1 [&>button]:px-1 [&>button]:text-center [&>button]:text-xs [&>button>span]:flex-none" aria-label={t("fonts.title")}>{nav}</nav>}
+          {mobile && <nav className="grid shrink-0 grid-cols-2 gap-1 border-b border-line bg-surface p-1.5 [&>button]:flex-col [&>button]:gap-1 [&>button]:px-1 [&>button]:text-center [&>button]:text-xs [&>button>span]:flex-none" aria-label={t("fonts.title")}>{nav}</nav>}
           {actions.status && (
             <div role={actions.status.error ? "alert" : "status"} className={`flex shrink-0 items-center justify-between gap-3 border-b border-line bg-sunken px-4 py-2 text-sm ${actions.status.error ? "text-danger" : ""}`}>
               <span className="min-w-0 break-words">{actions.status.text}</span>
@@ -71,7 +67,7 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
           )}
           <main className={pane(page === "browse")}><div className={inner}>
             {index ? (
-              <Browse index={index} library={library} target={target} actions={actions} onOpen={(family) => onView({ page: "font", family })}
+              <Browse index={index} library={library} actions={actions} onOpen={(family) => onView({ page: "font", family })}
                 mobileFilters={mobile && (
                   <div className="mb-2">
                     <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={15} />{t("fonts.filters")}</Button>
@@ -91,10 +87,9 @@ export function FontStore({ target, view, onView, onBack, right }: { target: Fon
           {page !== "browse" && (
             <main ref={detail} className={pane(true)}><div className={inner}>
               {page === "font" && (index && entry
-                ? <Detail key={entry.family} index={index} entry={entry} library={library} target={target} actions={actions} onBack={() => onView({ page: "browse" })} />
+                ? <Detail key={entry.family} index={index} entry={entry} library={library} actions={actions} insert={insert} onBack={() => onView({ page: "browse" })} />
                 : <Skeleton className="mt-6 h-64" />)}
-              {page === "downloaded" && <Downloaded library={library} target={target} actions={actions} onOpen={index ? (family) => onView({ page: "font", family }) : undefined} />}
-              {page === "project" && <InProject target={target} actions={actions} />}
+              {page === "installed" && <Installed library={library} actions={actions} insert={insert} onOpen={index ? (family) => onView({ page: "font", family }) : undefined} />}
             </div></main>
           )}
         </div>

@@ -4,9 +4,8 @@ import { useI18n } from "../../i18n";
 import type { FontEntry, FontIndex } from "../../fonts/catalog";
 import { NO_FILTERS, filterFonts, isVariable, sampleFor, type Sort } from "../../fonts/filter";
 import type { LibraryFont } from "../../fonts/library";
-import type { FontTarget } from "../../fonts/project";
 import { Button } from "../ui";
-import { AddButton, Chip, Combobox, DownloadButton, Specimen } from "./parts";
+import { Chip, Combobox, InstallButton, Specimen } from "./parts";
 import { setFilters, setPrefs, usePrefs, type FontActions } from "./state";
 
 const PAGE = 30;
@@ -65,8 +64,8 @@ export function FilterPanel({ index }: { index: FontIndex }) {
 export const styleSummary = (t: ReturnType<typeof useI18n>["t"], e: FontEntry) =>
   isVariable(e) ? t("fonts.variableAxes", { count: new Set(e.files.flatMap((f) => f.axes.map((a) => a.tag))).size }) : t("fonts.styles", { count: e.files.length });
 
-export function Browse({ index, library, target, actions, onOpen, mobileFilters }: {
-  index: FontIndex; library: LibraryFont[]; target: FontTarget | null; actions: FontActions; onOpen: (family: string) => void; mobileFilters: ReactNode;
+export function Browse({ index, library, actions, onOpen, mobileFilters }: {
+  index: FontIndex; library: LibraryFont[]; actions: FontActions; onOpen: (family: string) => void; mobileFilters: ReactNode;
 }) {
   const { t } = useI18n();
   const { filters, sort, layout, text, size } = usePrefs();
@@ -127,8 +126,7 @@ export function Browse({ index, library, target, actions, onOpen, mobileFilters 
                   <span className="truncate text-xs text-muted">{e.designer}</span>
                 </div>
                 <div className="relative z-10 flex items-center gap-2">
-                  <DownloadButton family={e.family} have={have.has(e.family)} actions={actions} onDownload={() => void actions.download(index, e)} />
-                  <AddButton family={e.family} target={target} actions={actions} onAdd={() => void actions.add(index, e)} />
+                  <InstallButton family={e.family} installed={have.has(e.family)} actions={actions} onInstall={() => void actions.install(index, e)} />
                 </div>
               </div>
               <Specimen index={index} entry={e} text={text || sampleFor(index, e, filters)} size={grid ? Math.min(size, 48) : size} clamp={grid ? 3 : 1} />

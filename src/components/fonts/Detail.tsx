@@ -7,11 +7,10 @@ import { fetchVerified } from "../../fonts/download";
 import { AUTO_PREVIEW_LIMIT, fileData, fileFace, regularFile } from "../../fonts/faces";
 import { hasItalic, sampleFor } from "../../fonts/filter";
 import type { LibraryFont } from "../../fonts/library";
-import type { FontTarget } from "../../fonts/project";
 import { formatBytes } from "../../storage/persistence";
 import { CopyButton } from "../store/parts";
 import { Badge, Button, Segmented } from "../ui";
-import { AddButton, DownloadButton, useFace, useSeen } from "./parts";
+import { InstallButton, UninstallButton, useFace, useSeen } from "./parts";
 import { categoryKey, styleSummary } from "./Browse";
 import { usePrefs, type FontActions } from "./state";
 
@@ -176,11 +175,12 @@ function About({ entry }: { entry: FontEntry }) {
   );
 }
 
-export function Detail({ index, entry, library, target, actions, onBack }: {
-  index: FontIndex; entry: FontEntry; library: LibraryFont[]; target: FontTarget | null; actions: FontActions; onBack: () => void;
+export function Detail({ index, entry, library, actions, onBack, insert }: {
+  index: FontIndex; entry: FontEntry; library: LibraryFont[]; actions: FontActions; onBack: () => void; insert?: (name: string) => void;
 }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("specimen");
+  const installed = library.find((f) => f.family === entry.family);
   const file = regularFile(entry.files);
   const { face } = useFace(() => fileFace(index, entry.family, file), file.path);
   return (
@@ -193,8 +193,9 @@ export function Detail({ index, entry, library, target, actions, onBack }: {
           <div className="mt-3 flex flex-wrap gap-2"><Badge>{t(categoryKey(entry.category))}</Badge><Badge>{styleSummary(t, entry)}</Badge>{entry.tags.map((x) => <Badge key={x}>{x.replace("/", ": ")}</Badge>)}</div>
         </div>
         <div className="flex items-center gap-2">
-          <DownloadButton family={entry.family} have={library.some((f) => f.family === entry.family)} actions={actions} onDownload={() => void actions.download(index, entry)} />
-          <AddButton large family={entry.family} target={target} actions={actions} onAdd={() => void actions.add(index, entry)} />
+          <InstallButton large family={entry.family} installed={!!installed} actions={actions} onInstall={() => void actions.install(index, entry)} />
+          {installed && insert && <Button variant="primary" onClick={() => insert(installed.names?.[0] ?? entry.family)}>{t("fonts.insert")}</Button>}
+          {installed && <UninstallButton font={installed} actions={actions} />}
         </div>
       </header>
       <div className="mt-6 overflow-x-auto">

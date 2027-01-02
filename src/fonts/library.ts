@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { FontData } from "./download";
 
-export interface LibraryFont { family: string; files: FontData[]; size: number; installedAt: number; local?: boolean }
+export interface LibraryFont { family: string; /** What Typst calls it, when that was read from the files. */ names?: string[]; files: FontData[]; size: number; installedAt: number; local?: boolean }
 
 let dbp: Promise<IDBDatabase> | null = null;
 const open = () => (dbp ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -25,8 +25,8 @@ const notify = () => listeners.forEach((f) => f());
 
 export const getFont = (family: string) => run<LibraryFont | undefined>("readonly", (s) => s.get(family));
 export const listFonts = () => run<LibraryFont[]>("readonly", (s) => s.getAll());
-export async function putFont(family: string, files: FontData[], local = false): Promise<LibraryFont> {
-  const font: LibraryFont = { family, files, local, installedAt: Date.now(), size: files.reduce((n, f) => n + f.data.length, 0) };
+export async function putFont(family: string, files: FontData[], local = false, names?: string[]): Promise<LibraryFont> {
+  const font: LibraryFont = { family, names, files, local, installedAt: Date.now(), size: files.reduce((n, f) => n + f.data.length, 0) };
   await run("readwrite", (s) => s.put(font));
   notify();
   return font;

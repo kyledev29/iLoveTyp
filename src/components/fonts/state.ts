@@ -5,12 +5,11 @@ import { getCompiler } from "../../compiler/client";
 import type { FontEntry, FontIndex } from "../../fonts/catalog";
 import { downloadFamily, type FontData } from "../../fonts/download";
 import { NO_FILTERS, type Filters, type Sort } from "../../fonts/filter";
-import { getFont, putFont, type LibraryFont } from "../../fonts/library";
-import { PROJECT_FONTS, fontSlug, isFontFile } from "../../fonts/paths";
-import type { FontTarget } from "../../fonts/project";
+import { getFont, putFont, removeFont } from "../../fonts/library";
+import { isFontFile } from "../../fonts/paths";
 import { numberedPath } from "../../project/conflicts";
 
-export type FontView = { page: "browse" | "downloaded" | "project" } | { page: "font"; family: string };
+export type FontView = { page: "browse" | "installed" } | { page: "font"; family: string };
 
 interface Prefs { filters: Filters; sort: Sort; layout: "rows" | "grid"; text: string; size: number }
 let prefs: Prefs = { filters: NO_FILTERS, sort: "featured", layout: "rows", text: "", size: 40 };
@@ -20,17 +19,20 @@ export const setPrefs = (patch: Partial<Prefs>) => { prefs = { ...prefs, ...patc
 export const setFilters = (patch: Partial<Filters>) => setPrefs({ filters: { ...prefs.filters, ...patch } });
 export const usePrefs = () => useSyncExternalStore(subscribe, () => prefs);
 
-export const projectFolder = (family: string) => `${PROJECT_FONTS}/${fontSlug(family)}`;
-const toProject = (family: string, files: FontData[]) => files.map((f) => ({ path: `${projectFolder(family)}/${f.name}`, data: f.data }));
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export async function familiesOf(data: Uint8Array) {
-  const { client, ready } = getCompiler();
-  await ready;
-  return client.fontFamilies(data);
+/** The names documents have to use for these files; undefined when the engine cannot tell. */
+async function namesOf(files: FontData[]): Promise<string[] | undefined> {
+  try {
+    const { client, ready } = getCompiler();
+    await ready;
+    const found = new Set<string>();
+    for (const f of files) if (isFontFile(f.name)) for (const n of await client.fontFamilies(f.data)) found.add(n);
+    return found.size ? [...found] : undefined;
+  } catch { return undefined; }
 }
 
-export function useFontActions(target: FontTarget | null) {
+export function useFontActions() {
   const { t } = useI18n();
   const [busy, setBusy] = useState<Record<string, number>>({});
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
@@ -43,23 +45,23 @@ export function useFontActions(target: FontTarget | null) {
     } catch (e) { setStatus({ text: t("fonts.failed", { name: key, message: message(e) }), error: true }); }
     finally { setBusy((b) => { const { [key]: _, ...rest } = b; return rest; }); }
   };
-  const downloaded = async (index: FontIndex, e: FontEntry, progress: (n: number) => void): Promise<LibraryFont> =>
-    (await getFont(e.family)) ?? putFont(e.family, await downloadFamily(index, e, progress));
-  const addFiles = async (family: string, files: FontData[]) =>
-    (await target!.add(toProject(family, files))) ? t("fonts.added", { name: family }) : undefined;
-
   return {
     busy, status, setStatus, act,
-    download: (index: FontIndex, e: FontEntry) => act(e.family, async (p) => { await downloaded(index, e, p); return t("fonts.imported", { name: e.family }); }),
-    add: (index: FontIndex, e: FontEntry) => act(e.family, async (p) => addFiles(e.family, (await downloaded(index, e, p)).files)),
-    addDownloaded: (f: LibraryFont) => act(f.family, () => addFiles(f.family, f.files)),
-    /** Font files from this device: kept on it, and added to the project when asked from its page. */
-    importFiles: (picked: File[], intoProject: boolean) => act(t("fonts.importing"), async () => {
+    install: (index: FontIndex, e: FontEntry) => act(e.family, async (progress) => {
+      if (!(await getFont(e.family))) {
+        const files = await downloadFamily(index, e, progress);
+        await putFont(e.family, files, false, await namesOf(files));
+      }
+      return t("fonts.installedNow", { name: e.family });
+    }),
+    uninstall: (family: string) => act(family, () => removeFont(family)),
+    /** Font files from this device. */
+    importFiles: (picked: File[]) => act(t("fonts.importing"), async () => {
       const found = new Map<string, FontData[]>();
       const rejected: string[] = [];
       for (const file of picked) {
         const data = new Uint8Array(await file.arrayBuffer());
-        const family = isFontFile(file.name) ? (await familiesOf(data))[0] : undefined;
+        const family = isFontFile(file.name) ? (await namesOf([{ name: file.name, data }]))?.[0] : undefined;
         if (!family) { rejected.push(file.name); continue; }
         found.set(family, [...(found.get(family) ?? []), { name: file.name, data }]);
       }
@@ -70,11 +72,10 @@ export function useFontActions(target: FontTarget | null) {
           if (old && old.data.length === f.data.length && old.data.every((x, i) => x === f.data[i])) continue;
           merged.push(old ? { ...f, name: numberedPath(f.name, "file", (n) => merged.some((m) => m.name === n)) } : f);
         }
-        await putFont(family, merged, true);
-        if (intoProject && target && !(await target.add(toProject(family, files)))) return;
+        await putFont(family, merged, true, await namesOf(merged));
       }
       if (rejected.length) throw new Error(t("fonts.notFonts", { names: rejected.join(", ") }));
-      return t(intoProject ? "fonts.added" : "fonts.imported", { name: [...found.keys()].join(", ") });
+      return t("fonts.installedNow", { name: [...found.keys()].join(", ") });
     }),
   };
 }
