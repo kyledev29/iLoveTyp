@@ -36,6 +36,10 @@ import type { FontView } from "../components/fonts/state";
 import { PROJECT_FONTS, fontRule, fontSlug, isFontFile, isProjectFont } from "../fonts/paths";
 import { useLibraryFonts } from "../fonts/library";
 import { usedFonts } from "../fonts/vendor";
+import { addFace } from "../fonts/faces";
+import { BUNDLED_FONTS } from "../compiler/fonts";
+import { FontControls, type EditorFont } from "../editor/FontControls";
+import { argValue, computeDocumentStyle, computeStyle, familyName, styleAt, textSpans, type StylePatch } from "../editor/textStyle";
 import { resolveConflicts, type Ask, type Conflict, type Incoming } from "../project/conflicts";
 import { ExportDialog } from "../components/ExportDialog";
 import { downloadBlob as download } from "../lib/download";
@@ -47,6 +51,11 @@ import { navigate, setLeaveGuard } from "../router";
 
 // Markdown rendering and the PDF viewer are only fetched when such a file is opened.
 const MarkdownPreview = lazy(() => import("../editor/MarkdownPreview").then((m) => ({ default: m.MarkdownPreview })));
+/** What Typst sets text in when a document says nothing. */
+const DEFAULT_FONT = "Libertinus Serif";
+const BUILTIN_FONTS: EditorFont[] = [[DEFAULT_FONT, "LibertinusSerif-Regular.otf"], ["New Computer Modern", "NewCM10-Regular.otf"], ["DejaVu Sans Mono", "DejaVuSansMono.ttf"]]
+  .filter(([, file]) => BUNDLED_FONTS.includes(file))
+  .map(([name, file]) => ({ name, group: "builtin", key: `builtin:${file}`, load: async () => new Uint8Array(await (await fetch(`${import.meta.env.BASE_URL}fonts/${file}`)).arrayBuffer()) }));
 const PdfViewer = lazy(() => import("../editor/PdfViewer"));
 const FontStore = lazy(() => import("../components/fonts/FontStore").then((m) => ({ default: m.FontStore })));
 
@@ -95,6 +104,9 @@ export default function EditorPage({ id }: { id: string }) {
   const [zoom, setZoom] = useState(settings.defaultZoom);
   const [dlg, setDlg] = useState<Dlg>(null);
   const [fontView, setFontView] = useState<FontView>({ page: "browse" });
+  const [textStyle, setTextStyle] = useState({ font: DEFAULT_FONT, size: 11 });
+  const [projectFamilies, setProjectFamilies] = useState<EditorFont[]>([]);
+  const [fontFaces, setFontFaces] = useState<Record<string, string>>({});
   const [rev, setRev] = useState(0);
   const [retry, setRetry] = useState(0);
   const [gen, setGen] = useState(0);
@@ -481,11 +493,48 @@ export default function EditorPage({ id }: { id: string }) {
     // Runs after edits (rev), tree changes and installs; it reads the latest contents when it does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev, files, installedFonts]);
-  const insertFont = (name: string) => {
-    const v = editor.current?.view();
-    if (v) insertBlock(v, "typst", fontRule(name));
-    setDlg(null);
-  };
+  /* ---------- fonts offered on the toolbar ---------- */
+  const projectFontKey = files.filter((f) => isProjectFont(f.path)).map((f) => `${f.path}:${f.size}`).join("|");
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const { client, ready } = getCompiler();
+      await ready;
+      const found: EditorFont[] = [];
+      for (const path of [...contents.current.keys()].filter(isProjectFont)) {
+        const data = contents.current.get(path) as Uint8Array;
+        for (const name of await client.fontFamilies(data)) {
+          if (!found.some((f) => f.name === name) || !/italic|bold/i.test(path)) {
+            const at = found.findIndex((f) => f.name === name);
+            found.splice(at < 0 ? found.length : at, at < 0 ? 0 : 1, { name, group: "project", key: `project:${id}:${path}:${data.length}`, load: async () => data });
+          }
+        }
+      }
+      if (live) setProjectFamilies(found);
+    })().catch(() => undefined);
+    return () => { live = false; };
+  }, [projectFontKey, id]);
+  const editorFonts = useMemo(() => {
+    const installed = installedFonts.flatMap((font) => {
+      const usable = font.files.filter((f) => isFontFile(f.name));
+      const file = usable.find((f) => /regular/i.test(f.name) && !/italic/i.test(f.name)) ?? usable.find((f) => !/italic/i.test(f.name)) ?? usable[0];
+      return file ? (font.names ?? [font.family]).map((name): EditorFont => ({ name, group: "installed", key: `installed:${name}:${file.data.length}`, load: async () => file.data })) : [];
+    });
+    const seen = new Set(installed.map((f) => f.name));
+    return [...installed, ...[...projectFamilies, ...BUILTIN_FONTS].filter((f) => !seen.has(f.name))];
+  }, [installedFonts, projectFamilies]);
+  // Load the fonts the open file names, so the editor can show that text in them.
+  useEffect(() => {
+    let live = true;
+    const source = contents.current.get(activeRef.current);
+    if (typeof source !== "string") return;
+    const wanted = new Set(textSpans(source).map((s) => familyName(argValue(s.args, "font"))?.toLowerCase()));
+    for (const font of editorFonts) {
+      const name = font.name.toLowerCase();
+      if (wanted.has(name) && !fontFaces[name]) addFace(font.key, font.load).then((face) => { if (live) setFontFaces((old) => ({ ...old, [name]: face })); }, () => undefined);
+    }
+    return () => { live = false; };
+  }, [rev, active, files, editorFonts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- sync with other tabs ---------- */
   const receive = (m: SyncMessage) => {
@@ -972,7 +1021,31 @@ export default function EditorPage({ id }: { id: string }) {
       normalLabel={t("editor.toolbar.normalText")} levelLabel={(level) => t("editor.toolbar.headingLevel", { level })}
       onCycle={() => view() && cycleHeading(view()!, lang)} onPick={(level) => view() && setHeading(view()!, lang, level)} />
   );
-  const syncHeading = () => { const v = view(); setHeadingLevel(v && (isTyp || isMd) ? headingLevelAt(v.state, lang) : 0); };
+  const syncHeading = () => {
+    const v = view();
+    setHeadingLevel(v && (isTyp || isMd) ? headingLevelAt(v.state, lang) : 0);
+    if (!v || !isTyp) return;
+    const { from, to } = v.state.selection.main;
+    const at = styleAt(v.state.doc.toString(), from, to);
+    const next = { font: familyName(at.font) ?? DEFAULT_FONT, size: parseFloat(at.size ?? "") || 11 };
+    setTextStyle((old) => (old.font === next.font && old.size === next.size ? old : next));
+  };
+  /** The toolbar's font, size and colour: rewrites the selection (or the document's `#set text` rule). */
+  const applyStyle = (patch: StylePatch, wholeDocument: boolean) => {
+    const v = view();
+    if (!v) return;
+    const source = v.state.doc.toString(), { from, to } = v.state.selection.main;
+    if (wholeDocument) {
+      const r = computeDocumentStyle(source, patch);
+      if (r) v.dispatch({ changes: r, userEvent: "input.format" });
+    } else {
+      const r = computeStyle(source, from, to, patch);
+      if (!r) { if (from !== to || Object.values(patch).some(Boolean)) setNotice(t("editor.font.cannot")); return; }
+      v.dispatch({ changes: { from: r.from, to: r.to, insert: r.insert }, selection: { anchor: r.selFrom, head: r.selTo }, userEvent: "input.format" });
+    }
+    v.focus();
+    syncHeading();
+  };
   const run1 = (f: () => void) => () => { if (view()) f(); };
   /** One button of the main toolbar. Which ones appear is decided in Settings (toolbarHidden). */
   const renderTool = (x: ToolInfo, size: number) => {
@@ -1004,7 +1077,10 @@ export default function EditorPage({ id }: { id: string }) {
     const groups = TOOL_GROUPS.map((g) => g.tools.filter((x) => !hidden.has(x.id) && !(x.typstOnly && isMd)).map((x) => renderTool(x, size))).filter((g) => g.length);
     return groups.flatMap((g, i) => [...(i ? [<span key={`sep-${i}`} aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />] : []), ...g]);
   };
-  const mobileTools = toolbarItems(18), desktopTools = toolbarItems(16);
+  // Fonts exist only in Typst. They lead the toolbar, as in a word processor.
+  const fontControls = isTyp ? <FontControls key="font" fonts={editorFonts} font={textStyle.font} size={textStyle.size} disabled={toolsOff} onApply={applyStyle} onMore={() => { setFontView({ page: "browse" }); setDlg({ kind: "fonts" }); }} /> : null;
+  const withFonts = (items: React.ReactNode[]) => (fontControls ? [fontControls, ...items] : items);
+  const mobileTools = withFonts(toolbarItems(18)), desktopTools = withFonts(toolbarItems(16));
   // A PDF has no source to show beside it: it fills the work area and the Typst preview steps aside.
   const showEditor = isPdf || (mobile ? mview === "editor" : layout !== "preview"), showPreview = !isPdf && (mobile ? mview === "preview" : layout !== "editor");
   const sidebarOpen = mobile ? mview === "sidebar" && !!panel : !!panel;
@@ -1090,7 +1166,7 @@ export default function EditorPage({ id }: { id: string }) {
             </div>
           )}
           {!mobile && settings.showToolbar && desktopTools.length > 0 && (
-            <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2" role="toolbar" aria-label="Formatting">
+            <div className="flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line bg-surface px-2" role="toolbar" aria-label="Formatting">
               {desktopTools}
             </div>
           )}
@@ -1124,7 +1200,7 @@ export default function EditorPage({ id }: { id: string }) {
               <div className="min-h-0 flex-1">
                 {imageUrl ? <div className="flex h-full items-center justify-center overflow-auto bg-sunken p-4"><img src={imageUrl} alt={active} className="max-h-full max-w-full" /></div>
                   : isPdf ? <Suspense fallback={null}><PdfViewer data={activeData as Uint8Array} name={base(active)} /></Suspense>
-                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} onImages={isTyp || isMd ? storeImages : undefined} onDropFolders={(dt) => importDrop(dt, "")} />
+                  : typeof activeData === "string" ? <CodeEditor ref={editor} docKey={`${id}:${active}:${gen}`} path={active} initial={activeText} dark={dark} opts={editorOpts} diagnostics={myDiags} onChange={onEdit} onSelection={syncHeading} fontFaces={fontFaces} onFiles={isTyp || isMd ? (f, at) => void pasteFiles(f, at) : undefined} onImages={isTyp || isMd ? storeImages : undefined} onDropFolders={(dt) => importDrop(dt, "")} />
                   : <p className="p-4 text-sm text-muted">{active ? t("editor.status.binary") : t("editor.status.noFile")}</p>}
               </div>
             </section>
@@ -1182,7 +1258,7 @@ export default function EditorPage({ id }: { id: string }) {
       {dlg?.kind === "fonts" && (
         <div role="dialog" aria-modal="true" aria-label={t("fonts.title")} className="fixed inset-0 z-40">
           <Suspense fallback={<div className="h-full bg-bg" />}>
-            <FontStore view={fontView} onView={setFontView} onBack={() => setDlg(null)} insert={active.endsWith(".typ") ? insertFont : undefined} />
+            <FontStore view={fontView} onView={setFontView} onBack={() => setDlg(null)} />
           </Suspense>
         </div>
       )}

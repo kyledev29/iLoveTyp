@@ -175,8 +175,8 @@ function About({ entry }: { entry: FontEntry }) {
   );
 }
 
-export function Detail({ index, entry, library, actions, onBack, insert }: {
-  index: FontIndex; entry: FontEntry; library: LibraryFont[]; actions: FontActions; onBack: () => void; insert?: (name: string) => void;
+export function Detail({ index, entry, library, actions, onBack }: {
+  index: FontIndex; entry: FontEntry; library: LibraryFont[]; actions: FontActions; onBack: () => void;
 }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("specimen");
@@ -194,7 +194,6 @@ export function Detail({ index, entry, library, actions, onBack, insert }: {
         </div>
         <div className="flex items-center gap-2">
           <InstallButton large family={entry.family} installed={!!installed} actions={actions} onInstall={() => void actions.install(index, entry)} />
-          {installed && insert && <Button variant="primary" onClick={() => insert(installed.names?.[0] ?? entry.family)}>{t("fonts.insert")}</Button>}
           {installed && <UninstallButton font={installed} actions={actions} />}
         </div>
       </header>

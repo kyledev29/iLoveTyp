@@ -210,7 +210,7 @@ export const en = {
     librarySummary: "Families: {count}, {size}. Available to every project, offline too.",
     libraryEmpty: "Nothing installed yet. Install a font from Browse or import your own files.",
     uninstallBody: "Remove “{name}” from this device? Projects that already use it keep their copy.",
-    copy: "Copy", copied: "Copied", insert: "Insert into document",
+    copy: "Copy", copied: "Copied",
     sampleLabel: "Preview text", previewFailed: "Preview not available.", loadPreview: "Load preview ({size})",
   },
   store: {
@@ -396,6 +396,12 @@ export const en = {
       deleteFolder: "Delete the folder “{name}” and everything in it? This cannot be undone.",
     },
     tabs: { close: "Close {name}" },
+    font: {
+      family: "Font", size: "Font size", sizes: "Font sizes", color: "Text color", autoColor: "Default color", clear: "Clear font formatting",
+      scope: "Apply to", selection: "Selection", document: "Whole document", search: "Search fonts", none: "No font matches.", more: "Get more fonts…",
+      groups: { installed: "Installed", project: "In this file’s project", builtin: "Built in" },
+      cannot: "The font cannot be changed here. Select plain text, outside code, math and raw blocks.",
+    },
     conflict: {
       title: "Name already taken", file: "A file named “{name}” already exists.", folder: "A folder named “{name}” already exists.",
       fileWarning: "Replacing it discards its current content. This cannot be undone.",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronDown, Download, Loader2, Trash2, X } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { FontEntry, FontIndex } from "../../fonts/catalog";
@@ -57,6 +57,15 @@ export function Specimen({ index, entry, text, size, clamp = 1 }: { index: FontI
     </div>
   );
 }
+
+/** Makes a whole row or card open its page. Its own buttons and links, and selecting text, keep working. */
+export const openOnClick = (open?: () => void) => (e: MouseEvent) => {
+  const row = e.currentTarget, target = e.target as Element;
+  // Only controls inside the row count: the manager itself can sit in a dialog.
+  const control = target.closest("button, a, input, code, [role=dialog]");
+  if (!open || !row.contains(target) || (control && row.contains(control)) || window.getSelection()?.toString()) return;
+  open();
+};
 
 export function InstallButton({ family, installed, actions, onInstall, large }: { family: string; installed: boolean; actions: FontActions; onInstall: () => void; /** The page of one family: its main action. In lists the buttons stay quiet so the specimens lead. */ large?: boolean }) {
   const { t } = useI18n();

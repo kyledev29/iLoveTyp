@@ -15,7 +15,8 @@
     "test:insert": "tsx scripts/test-insert.ts",
     "test:regressions": "tsx scripts/test-regressions.ts",
     "test:conflicts": "tsx scripts/test-conflicts.ts",
-    "test:fonts": "tsx scripts/test-fonts.ts"
+    "test:fonts": "tsx scripts/test-fonts.ts",
+    "test:textstyle": "tsx scripts/test-textstyle.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

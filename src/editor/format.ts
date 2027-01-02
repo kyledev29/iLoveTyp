@@ -53,7 +53,7 @@ function skipBackticks(s: string, i: number): number {
 
 const blankAhead = (s: string, i: number) => s[i] === "\n" && /^\n[ \t]*(\n|$)/.test(s.slice(i, i + 64));
 
-function scanTypst(s: string, kind: FmtKind): Span[] {
+export function scanTypst(s: string, kind: FmtKind): Span[] {
   const spans: Span[] = [];
   const delim = kind === "bold" ? "*" : kind === "italic" ? "_" : "";
   const fn = kind === "bold" ? "#strong[" : kind === "italic" ? "#emph[" : "#underline[";

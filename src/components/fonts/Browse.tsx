@@ -5,7 +5,7 @@ import type { FontEntry, FontIndex } from "../../fonts/catalog";
 import { NO_FILTERS, filterFonts, isVariable, sampleFor, type Sort } from "../../fonts/filter";
 import type { LibraryFont } from "../../fonts/library";
 import { Button } from "../ui";
-import { Chip, Combobox, InstallButton, Specimen } from "./parts";
+import { Chip, Combobox, InstallButton, Specimen, openOnClick } from "./parts";
 import { setFilters, setPrefs, usePrefs, type FontActions } from "./state";
 
 const PAGE = 30;
@@ -116,16 +116,16 @@ export function Browse({ index, library, actions, onOpen, mobileFilters }: {
       ) : (
         <ul className={grid ? "mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]" : "mt-1 divide-y divide-line"}>
           {results.slice(0, limit).map((e) => (
-            <li key={e.family} className={`group relative ${grid ? "flex flex-col rounded-2xl border border-line bg-surface p-4 hover:border-accent" : "-mx-3 px-3 py-5 hover:bg-surface"}`}>
+            <li key={e.family} onClick={openOnClick(() => onOpen(e.family))} className={`group cursor-pointer ${grid ? "flex flex-col rounded-2xl border border-line bg-surface p-4 hover:border-accent" : "-mx-3 px-3 py-5 hover:bg-surface"}`}>
               <div className={`flex gap-x-3 gap-y-1 ${grid ? "order-2 mt-3 flex-col" : "mb-3 flex-wrap items-center"}`}>
                 <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
                   <h3 className="text-[15px] font-semibold">
-                    <button onClick={() => onOpen(e.family)} className="text-left after:absolute after:inset-0 group-hover:text-accent">{e.family}</button>
+                    <button onClick={() => onOpen(e.family)} className="text-left group-hover:text-accent">{e.family}</button>
                   </h3>
                   <span className="text-xs text-muted">{styleSummary(t, e)}</span>
                   <span className="truncate text-xs text-muted">{e.designer}</span>
                 </div>
-                <div className="relative z-10 flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <InstallButton family={e.family} installed={have.has(e.family)} actions={actions} onInstall={() => void actions.install(index, e)} />
                 </div>
               </div>

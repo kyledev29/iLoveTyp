@@ -7,6 +7,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } 
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { tags as t } from "@lezer/highlight";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
+import { textDecorations } from "./textDecorations";
 import { toDecorations } from "./diagnostics";
 import { langOf, loadLanguage } from "./languages";
 import { insertMarkup, toggleFormat } from "./commands";
@@ -90,10 +91,12 @@ interface Props {
   onImages?: (files: File[]) => Promise<(string | null)[]>;
   /** A folder was dropped on the text: it is imported into the project, never inserted. Must read the drop synchronously. */
   onDropFolders?: (dt: DataTransfer) => void;
+  /** CSS family per lower-cased font name, for showing formatted text in its font. Typst files only. */
+  fontFaces?: Record<string, string>;
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles, onImages, onDropFolders }, ref,
+  { docKey, path, initial, dark, opts, diagnostics, onChange, onSelection, onFiles, onImages, onDropFolders, fontFaces }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -103,8 +106,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   const optsKey = JSON.stringify(opts);
   const kind = langOf(path);
   const language = useRef(new Compartment());
+  const styling = useRef(new Compartment());
+  const faces = useRef(fontFaces); faces.current = fontFaces;
+  const styled = () => (kind === "typst" ? textDecorations(faces.current ?? {}) : []);
   /** Ctrl/Cmd+Shift+V was pressed: the next paste is plain text, whatever else the clipboard holds. */
   const plainPaste = useRef(false);
+
+  useEffect(() => { view.current?.dispatch({ effects: styling.current.reconfigure(styled()) }); }, [fontFaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(ref, () => ({
     view: () => view.current,
@@ -123,6 +131,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   }), []);
 
   const extensions = (): Extension[] => [
+    styling.current.of(styled()),
     opts.lineNumbers ? [lineNumbers(), foldGutter()] : [],
     diagnosticField,
     opts.highlightLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],

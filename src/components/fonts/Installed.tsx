@@ -8,7 +8,7 @@ import { fontRule, isFontFile } from "../../fonts/paths";
 import { formatBytes } from "../../storage/persistence";
 import { CopyButton } from "../store/parts";
 import { Badge, Button } from "../ui";
-import { UninstallButton, useFace, useSeen } from "./parts";
+import { UninstallButton, openOnClick, useFace, useSeen } from "./parts";
 import { usePrefs, type FontActions } from "./state";
 
 const SAMPLE = "Aa Bb Cc Dd Ee Ff Gg 0123456789";
@@ -32,7 +32,7 @@ function Sample({ font }: { font: LibraryFont }) {
   );
 }
 
-export function Installed({ library, actions, onOpen, insert }: { library: LibraryFont[]; actions: FontActions; onOpen?: (family: string) => void; insert?: (name: string) => void }) {
+export function Installed({ library, actions, onOpen }: { library: LibraryFont[]; actions: FontActions; onOpen?: (family: string) => void }) {
   const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -58,7 +58,7 @@ export function Installed({ library, actions, onOpen, insert }: { library: Libra
             className="mt-4 w-full rounded-full border border-line bg-surface px-4 py-2 text-sm placeholder:text-muted" />
           <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
             {shown.map((f) => (
-              <li key={f.family} className="p-4">
+              <li key={f.family} onClick={openOnClick(onOpen && !f.local ? () => onOpen(f.family) : undefined)} className={`p-4 ${onOpen && !f.local ? "cursor-pointer hover:bg-sunken/50" : ""}`}>
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
                     {onOpen && !f.local ? <button onClick={() => onOpen(f.family)} className="text-[15px] font-semibold hover:underline">{f.family}</button> : <h3 className="text-[15px] font-semibold">{f.family}</h3>}
@@ -73,7 +73,6 @@ export function Installed({ library, actions, onOpen, insert }: { library: Libra
                   <div key={name} className="mt-2 flex flex-wrap items-center gap-2">
                     <code className="min-w-0 break-all rounded-lg bg-sunken px-3 py-2 text-xs">{fontRule(name)}</code>
                     <CopyButton text={fontRule(name)} label={t("fonts.copy")} copiedLabel={t("fonts.copied")} />
-                    {insert && <Button variant="primary" onClick={() => insert(name)}>{t("fonts.insert")}</Button>}
                   </div>
                 ))}
               </li>

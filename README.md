@@ -53,6 +53,8 @@ PDF and legacy `.doc` text is not converted.
   filters for writing system, language and style, and a page per family with a type tester and glyphs. Fonts are
   installed once for all projects (or imported from your own TTF/OTF). Those a project's sources name are copied into
   its `compiler/fonts/`, so they travel with ZIP exports and backups, and reach the running compiler without a restart.
+- Word-like formatting on the toolbar (Typst): font, size, colour and clearing, for the selection, the text you are
+  about to type, or the whole document. It writes ordinary `#text(…)[…]` and `#set text(…)` code.
 - Nothing is overwritten silently: when a name is taken, the editor asks to replace, keep both, skip or cancel.
 - Pasted and dropped files are sorted into `assets/` by kind: `media` (images, video, audio), `documents`, `data`,
   `bibliography`, `fonts` (WOFF), `code`, `archives`, `other`. TTF and OTF fonts go to `compiler/fonts/` instead.

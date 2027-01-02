@@ -15,7 +15,7 @@ import { Detail } from "./Detail";
 import { Installed } from "./Installed";
 import { useFontActions, type FontView } from "./state";
 
-export function FontStore({ view, onView, onBack, insert }: { view: FontView; onView: (v: FontView) => void; onBack: () => void; /** Writes the rule for a font into the open document, when opened from one. */ insert?: (name: string) => void }) {
+export function FontStore({ view, onView, onBack }: { view: FontView; onView: (v: FontView) => void; onBack: () => void }) {
   const { t } = useI18n();
   const mobile = useIsMobile();
   const catalog = useFontCatalog();
@@ -87,9 +87,9 @@ export function FontStore({ view, onView, onBack, insert }: { view: FontView; on
           {page !== "browse" && (
             <main ref={detail} className={pane(true)}><div className={inner}>
               {page === "font" && (index && entry
-                ? <Detail key={entry.family} index={index} entry={entry} library={library} actions={actions} insert={insert} onBack={() => onView({ page: "browse" })} />
+                ? <Detail key={entry.family} index={index} entry={entry} library={library} actions={actions} onBack={() => onView({ page: "browse" })} />
                 : <Skeleton className="mt-6 h-64" />)}
-              {page === "installed" && <Installed library={library} actions={actions} insert={insert} onOpen={index ? (family) => onView({ page: "font", family }) : undefined} />}
+              {page === "installed" && <Installed library={library} actions={actions} onOpen={index ? (family) => onView({ page: "font", family }) : undefined} />}
             </div></main>
           )}
         </div>
