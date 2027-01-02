@@ -19,6 +19,7 @@ PDF and legacy `.doc` text is not converted.
 
 ## Structure
 
+    src/fonts/      font index, downloads, on-device font library, project fonts
     src/compiler/   worker.ts (typst.ts compiler, incremental), client.ts (main-thread handle), protocol.ts
     src/preview/    SVG delta merge + DOM patch, SVG export helper
     src/packages/   offline package store (IndexedDB), pre-flight import scan, sync registry
@@ -48,6 +49,12 @@ PDF and legacy `.doc` text is not converted.
 - Dashboard and editor share one menu bar; menus change with the page. The setup wizard has none.
 - Live preview with page gaps, zoom, presentation mode (current page or from the start), PDF/SVG/PNG export.
 - File manager: folders, inline create/rename (F2), drag and drop, context menu, tabs, upload by drop.
+- Font manager (`#/fonts`, or the Fonts button inside the editor): search the Google Fonts index, preview, download
+  for offline use, import your own TTF/OTF, and add to a project. Project fonts live in `compiler/fonts/`, so they
+  travel with ZIP exports and backups, and are given to the running compiler without restarting it.
+- Nothing is overwritten silently: when a name is taken, the editor asks to replace, keep both, skip or cancel.
+- Pasted and dropped files are sorted into `assets/` by kind: `media` (images, video, audio), `documents`, `data`,
+  `bibliography`, `fonts` (WOFF), `code`, `archives`, `other`. TTF and OTF fonts go to `compiler/fonts/` instead.
 - The preview follows the file you are editing; pin a `.typ` file (right-click) to fix the entry file.
 - Collapsible outline, project-wide search and replace, diagnostics panel.
 - Markdown (`.md`, `.markdown`): the source on the left, a live rendered preview on the right (GitHub-style tables, task lists,

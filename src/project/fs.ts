@@ -14,7 +14,7 @@ export const pinStorageKey = (projectId: string) => `ilovetyp.pin.${projectId}`;
 /** Extensions that are text for certain: decoded as UTF-8 without further checks. */
 const TEXT_EXT = /\.(typ|txt|text|md|markdown|bib|bibtex|yml|yaml|json|jsonc|json5|csv|tsv|toml|xml|svg|html?|xhtml|css|scss|less|js|mjs|cjs|ts|jsx|tsx|log|ini|cfg|conf|properties|env|sh|bash|py|rb|php|java|c|h|cpp|hpp|cs|go|rs|sql|tex|sty|cls|bst|csl|lua|r|kt|swift|gitignore|gitattributes|editorconfig|rtf|vtt|srt|ics|vcf|gpx|kml|rss|atom|plist|ron|nix)$/i;
 /** Extensions that are binary for certain: never offered as text, whatever their bytes look like. */
-const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|tiff?|heic|psd|pdf|zip|gz|tgz|bz2|xz|7z|rar|woff2?|ttf|otf|eot|mp3|wav|ogg|flac|m4a|aac|mp4|m4v|mov|webm|mkv|avi|docx?|xlsx?|pptx?|odt|ods|odp|epub|wasm|exe|dll|so|dylib|bin|dat|sqlite3?|db|class|jar|pyc)$/i;
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|tiff?|heic|psd|pdf|zip|gz|tgz|bz2|xz|7z|rar|woff2?|ttf|otf|ttc|otc|eot|mp3|wav|ogg|flac|m4a|aac|mp4|m4v|mov|webm|mkv|avi|docx?|xlsx?|pptx?|odt|ods|odp|epub|wasm|exe|dll|so|dylib|bin|dat|sqlite3?|db|class|jar|pyc)$/i;
 
 /**
  * For a file that is being created: anything that is not a known binary format starts out as an empty text file,
@@ -163,6 +163,22 @@ export async function moveEntry(id: string, from: string, to: string) {
     await writeFile(id, to, await readFile(id, from));
   }
   await removeEntry(id, from);
+}
+
+/**
+ * Moves the folder `from` over the existing folder `to`. The old one is set aside first and only deleted once the
+ * move has worked; if it fails, it is put back.
+ */
+export async function replaceDir(id: string, from: string, to: string) {
+  const aside = `${to}.replaced-${Date.now()}`;
+  await moveEntry(id, to, aside);
+  try { await moveEntry(id, from, to); }
+  catch (e) {
+    await removeEntry(id, to).catch(() => undefined);
+    await moveEntry(id, aside, to);
+    throw e;
+  }
+  await removeEntry(id, aside);
 }
 
 export async function pathExists(id: string, path: string) {

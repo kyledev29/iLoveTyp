@@ -19,6 +19,7 @@ export type Request =
   | { type: "reset"; files: Record<string, FileData> }
   | { type: "set-file"; path: string; data: FileData }
   | { type: "remove-file"; path: string }
+  | { type: "font-families"; data: Uint8Array }
   | { type: "compile"; main: string; full?: boolean }
   | { type: "pdf"; main: string }
   | { type: "vector"; main: string };

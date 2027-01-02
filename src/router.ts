@@ -31,10 +31,11 @@ addEventListener("hashchange", (e) => {
  * The last page the person was on outside the package manager (a project, the dashboard…).
  * The package manager's back button returns there, however many package pages were visited in between.
  */
-const inPackages = (route: string) => /^\/packages(\/|\?|$)/.test(route);
+const inPackages = (route: string) => /^\/(packages|fonts)(\/|\?|$)/.test(route);
 let lastOutside = "/";
 const remember = () => { const r = get(); if (!inPackages(r)) lastOutside = r; };
 remember();
 addEventListener("hashchange", remember);
 
 export const leavePackages = () => navigate(lastOutside);
+export const lastOutsideRoute = () => lastOutside;

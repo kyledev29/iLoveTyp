@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
-import { CompileFormatEnum, createTypstCompiler, type IncrementalServer, type TypstCompiler } from "@myriaddreamin/typst.ts/compiler";
+import { CompileFormatEnum, createTypstCompiler, createTypstFontBuilder, type IncrementalServer, type TypstCompiler } from "@myriaddreamin/typst.ts/compiler";
 import { loadFonts, withAccessModel, withPackageRegistry } from "@myriaddreamin/typst.ts/options.init";
 import { ensurePackages, OfflineRegistry } from "../packages/preflight";
 import { specKey } from "../packages/store";
 import { ensureEngine } from "../offline/engine";
+import { isProjectFont } from "../fonts/paths";
 import type { CompileResponse, Diagnostic, Envelope, FileData, Message, Request } from "./protocol";
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -15,6 +16,39 @@ const sources = new Map<string, string>(); // .typ files, for package pre-flight
 const enc = new TextEncoder();
 
 let needFull = true; // the next incremental compile must send the whole document
+
+// ---- fonts: the bundled ones plus whatever the project keeps in compiler/fonts ----------
+let engine: WebAssembly.Module | Response | BufferSource;
+let bundled: Uint8Array[] = [];
+const projectFonts = new Map<string, Uint8Array>();
+let fontsChanged = false;
+
+async function fontBuilder() {
+  const builder = createTypstFontBuilder();
+  await builder.init({ getModule: () => engine });
+  return builder;
+}
+
+/** Hands the compiler a new font set. The engine itself keeps running. */
+async function syncFonts() {
+  if (!fontsChanged) return;
+  const builder = await fontBuilder();
+  for (const data of bundled) await builder.addFontData(data);
+  for (const path of [...projectFonts.keys()].sort()) {
+    try { await builder.addFontData(projectFonts.get(path)!); }
+    catch (e) { console.warn(`Not a usable font: ${path}`, e); }
+  }
+  await builder.build(async (resolver) => compiler.setFonts(resolver));
+  fontsChanged = false;
+  needFull = true;
+}
+
+async function fontFamilies(data: Uint8Array): Promise<string[]> {
+  try {
+    const found = (await (await fontBuilder()).getFontInfo(data)) as unknown as { info?: { family: string }[] } | undefined;
+    return [...new Set((found?.info ?? []).map((i) => i.family))];
+  } catch { return []; }
+}
 
 // ---- job queue: everything after init runs strictly in order -------------------------
 type Job = Envelope;
@@ -41,6 +75,8 @@ async function init(req: Extract<Request, { type: "init" }>) {
     ensureEngine(req.baseUrl, "compiler").then((w) => { send({ event: "progress", value: 1 }); return w; }),
     Promise.all(req.fonts.map((f) => fetchBytes(new URL(`fonts/${f}`, req.baseUrl), `fonts/${f}`))),
   ]);
+  engine = wasm;
+  bundled = fonts;
   await compiler.init({
     getModule: () => wasm,
     beforeBuild: [loadFonts(fonts, { assets: false }), withAccessModel(registry.am), withPackageRegistry(registry)],
@@ -52,6 +88,7 @@ const abs = (p: string) => (p.startsWith("/") ? p : `/${p}`);
 
 function putFile(path: string, data: FileData) {
   const p = abs(path);
+  if (typeof data !== "string" && isProjectFont(p)) { projectFonts.set(p, data); fontsChanged = true; }
   if (typeof data === "string") {
     if (isTypst(p)) { compiler.addSource(p, data); sources.set(p, data); }
     else compiler.mapShadow(p, enc.encode(data));
@@ -78,6 +115,7 @@ function toDiagnostics(raw: unknown[] | undefined): Diagnostic[] {
 async function compile(main: string, server: IncrementalServer, full = false): Promise<CompileResponse> {
   if (full) needFull = true;
   const t0 = performance.now();
+  await syncFonts();
   const pre = await ensurePackages([...sources.values()], registry);
 
   if (needFull) server.reset();
@@ -102,6 +140,8 @@ async function handle(job: Job, server: IncrementalServer): Promise<unknown> {
     case "reset":
       compiler.resetShadow();
       sources.clear();
+      if (projectFonts.size) fontsChanged = true;
+      projectFonts.clear();
       for (const [p, d] of Object.entries(job.files)) putFile(p, d);
       needFull = true;
       return null;
@@ -111,11 +151,15 @@ async function handle(job: Job, server: IncrementalServer): Promise<unknown> {
     case "remove-file":
       compiler.unmapShadow(abs(job.path));
       sources.delete(abs(job.path));
+      if (projectFonts.delete(abs(job.path))) fontsChanged = true;
       return null;
+    case "font-families":
+      return fontFamilies(job.data);
     case "compile":
       return compile(job.main, server, job.full);
     case "pdf":
     case "vector": {
+      await syncFonts();
       await ensurePackages([...sources.values()], registry);
       const format = job.type === "pdf" ? CompileFormatEnum.pdf : CompileFormatEnum.vector;
       const r = await compiler.compile({ mainFilePath: abs(job.main), format, diagnostics: "full" });

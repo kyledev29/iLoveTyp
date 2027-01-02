@@ -53,6 +53,8 @@ export class CompilerClient {
   }
   reset(files: Record<string, FileData>) { return this.call<null>({ type: "reset", files }); }
   setFile(path: string, data: FileData) { return this.call<null>({ type: "set-file", path, data }); }
+  /** The family names Typst gives the fonts in this file; empty when it is not a font. */
+  fontFamilies(data: Uint8Array) { return this.call<string[]>({ type: "font-families", data }); }
   removeFile(path: string) { return this.call<null>({ type: "remove-file", path }); }
   compile(main: string, full = false) { return this.call<CompileResponse>({ type: "compile", main, full }); }
   pdf(main: string) { return this.call<Uint8Array>({ type: "pdf", main }); }

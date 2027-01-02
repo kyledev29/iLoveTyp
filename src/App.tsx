@@ -8,6 +8,7 @@ import ProjectGate from "./components/ProjectGate";
 import { resumeConversions } from "./project/conversion";
 
 const Packages = lazy(() => import("./pages/Packages"));
+const Fonts = lazy(() => import("./pages/Fonts"));
 
 export default function App() {
   const { setupDone } = useSettings();
@@ -30,5 +31,6 @@ export default function App() {
     return <Setup update={update} />;
   }
   if (/^\/packages(\/|\?|$)/.test(route)) return <Suspense fallback={null}><Packages route={route} /></Suspense>;
+  if (route === "/fonts") return <Suspense fallback={null}><Fonts /></Suspense>;
   return <Dashboard />;
 }

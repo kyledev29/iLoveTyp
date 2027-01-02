@@ -7,7 +7,7 @@ import { APP } from "../app-info";
 import { updateSettings, useIsDark, useIsMobile, useSettings, type LayoutMode } from "../storage/settings";
 import { openSync, type SyncMessage } from "../project/sync";
 import { getProject, onLibraryChanged, touchProject, type Project } from "../storage/db";
-import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, decodeFile, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, writeFile, type FileEntry } from "../project/fs";
+import { DEFAULT_MAIN_FILE, pinStorageKey, createDir, decodeFile, isImageFile, isTextFile, listTree, moveEntry, readFile, removeEntry, replaceDir, writeFile, type FileEntry } from "../project/fs";
 import { getCompiler } from "../compiler/client";
 import type { Diagnostic, FileData, MissingPackageInfo } from "../compiler/protocol";
 import { PreviewController } from "../preview/controller";
@@ -18,7 +18,7 @@ import { SvgPreview } from "../editor/SvgPreview";
 import type { MarkdownPreviewHandle } from "../editor/MarkdownPreview";
 import { cycleHeading, gotoLine, headingLevelAt, insertAtCursor, insertBlock, setHeading, toggleFormat, toggleLinePrefix, wrapSelection } from "../editor/commands";
 import { HeadingControl } from "../editor/HeadingControl";
-import { ASSETS_DIR, assetName, convertToPng, isInsertableImage, relativePath, snippetFor, uniqueName } from "../editor/paste";
+import { ASSETS_DIR, assetDir, assetName, convertToPng, isInsertableImage, relativePath, snippetFor, uniqueName } from "../editor/paste";
 import { codeBlockMarkup, imageMarkup, linkMarkup, ruleMarkup, tableMarkup, type ImageOpts } from "../editor/insert";
 import { TOOL_GROUPS, hiddenToolSet, type ToolInfo } from "../editor/toolbarConfig";
 import { TablePicker } from "../editor/TablePicker";
@@ -31,6 +31,11 @@ import { DropdownButton, MenuList, type Menu } from "../components/MenuBar";
 import { TopBar } from "../components/TopBar";
 import { AppRail } from "../components/AppRail";
 import { Dialog } from "../components/Dialog";
+import { ConflictDialog } from "../components/ConflictDialog";
+import { FontManager } from "../components/fonts/FontManager";
+import { fontRule, isProjectFont } from "../fonts/paths";
+import { changedFiles, type FontTarget, type ProjectFile } from "../fonts/project";
+import { resolveConflicts, type Ask, type Conflict, type Incoming } from "../project/conflicts";
 import { ExportDialog } from "../components/ExportDialog";
 import { downloadBlob as download } from "../lib/download";
 import { MAX_BYTES, MAX_FILES, hasDirectory, pickedFromInput, planImport, readDrop, type Picked } from "../lib/folderImport";
@@ -60,6 +65,7 @@ type Dlg =
   | { kind: "image"; tab: ImageTab }
   | { kind: "link"; selected: string }
   | { kind: "symbols" }
+  | { kind: "fonts" }
   | null;
 
 export default function EditorPage({ id }: { id: string }) {
@@ -266,6 +272,29 @@ export default function EditorPage({ id }: { id: string }) {
   }, [engine, previewMain, run]);
   useEffect(() => { ctrl.current?.setZoom(zoom); }, [zoom]);
 
+  /* ---------- name conflicts ---------- */
+  type Answer = Awaited<ReturnType<Ask>>;
+  const [conflict, setConflict] = useState<(Conflict & { key: number; done: (a: Answer) => void }) | null>(null);
+  const asking = useRef<Promise<unknown>>(Promise.resolve());
+  const askCount = useRef(0);
+  const pendingAnswer = useRef<((a: Answer) => void) | null>(null);
+  /** One question at a time: a second operation waits for the first to be answered. */
+  const askConflict: Ask = (c) => {
+    const next = asking.current.then(() => new Promise<Answer>((resolve) => {
+      const done = (a: Answer) => { pendingAnswer.current = null; setConflict(null); resolve(a); };
+      pendingAnswer.current = done;
+      setConflict({ ...c, key: ++askCount.current, done });
+    }));
+    asking.current = next;
+    return next;
+  };
+  useEffect(() => () => pendingAnswer.current?.(null), []); // leaving the editor cancels
+  /** Where each item may be written, after asking about taken names; null when cancelled. */
+  const resolveTargets = async (items: Incoming[], newDirs: string[] = []) => {
+    const tree = await listTree(id);
+    return resolveConflicts(items, new Set(tree.files.map((f) => f.path)), new Set([...tree.dirs, ...newDirs]), askConflict);
+  };
+
   /* ---------- file operations ---------- */
   const putFile = useCallback(async (path: string, data: FileData) => {
     contents.current.set(path, data);
@@ -273,6 +302,14 @@ export default function EditorPage({ id }: { id: string }) {
     void getCompiler().client.setFile(path, data);
     try { await flush(settingsRef.current.autoSave ? undefined : [path]); } finally { post({ type: "file", path, data }); }
   }, [flush, post]);
+
+  /** putFile for content that may replace an existing file: an open editor has to load the new text. */
+  const replaceFile = async (path: string, data: FileData) => {
+    const open = path === activeRef.current && contents.current.has(path);
+    const saved = putFile(path, data);
+    if (open) setGen((g) => g + 1);
+    await saved;
+  };
 
   const onEdit = useCallback((text: string) => {
     const path = activeRef.current;
@@ -332,18 +369,32 @@ export default function EditorPage({ id }: { id: string }) {
     try { path ? localStorage.setItem(pinKey, path) : localStorage.removeItem(pinKey); } catch { /* ignore */ }
   };
 
-  const createEntry = async (kind: "file" | "dir", path: string) => {
+  const createEntry = async (kind: "file" | "dir", wanted: string) => {
+    const path = (await resolveTargets([{ path: wanted, kind }]))?.[0];
+    if (!path) return;
     if (kind === "dir") { await createDir(id, path); post({ type: "tree" }); await refreshTree(); return; }
-    await putFile(path, isTextFile(path) ? "" : new Uint8Array());
+    await replaceFile(path, isTextFile(path) ? "" : new Uint8Array());
     await refreshTree();
     openFile(path);
   };
 
-  const move = async (from: string, to: string) => {
+  const move = async (from: string, wanted: string) => {
+    if (from === wanted) return;
+    let to = wanted, replacedDir = false;
     try {
+      const tree = await listTree(id);
+      const kind = tree.dirs.includes(from) ? "dir" : "file";
+      if (!under(wanted, from)) { // into itself: moveEntry refuses, nothing to ask about
+        const dest = (await resolveTargets([{ path: wanted, kind, replaceable: !under(from, wanted) }]))?.[0];
+        if (!dest) return;
+        to = dest;
+      }
+      replacedDir = kind === "dir" && tree.dirs.includes(to);
       await flush();
-      await moveEntry(id, from, to);
-    } catch (e) { setNotice(t("editor.tree.moveFailed", { message: e instanceof Error ? e.message : String(e) })); return; }
+      if (replacedDir) await replaceDir(id, from, to);
+      else await moveEntry(id, from, to);
+    } catch (e) { setNotice(t("editor.tree.moveFailed", { message: e instanceof Error ? e.message : String(e) })); await refreshTree(); return; }
+    if (replacedDir) { post({ type: "remove", path: to }); applyRemove(to); }
     post({ type: "move", from, to });
     applyMove(from, to);
     await refreshTree();
@@ -353,6 +404,8 @@ export default function EditorPage({ id }: { id: string }) {
   const applyMove = (from: string, to: string) => {
     const { client } = getCompiler();
     const re = (p: string) => (under(p, from) ? to + p.slice(from.length) : p);
+    // The open file is being replaced by the moved one: its editor has to load the new text.
+    if (contents.current.has(activeRef.current) && under(activeRef.current, to)) setGen((g) => g + 1);
     for (const key of [...contents.current.keys()].filter((k) => under(k, from))) {
       const data = contents.current.get(key)!;
       contents.current.delete(key);
@@ -361,7 +414,7 @@ export default function EditorPage({ id }: { id: string }) {
       void client.removeFile(key);
       void client.setFile(re(key), data);
     }
-    setTabs((ts) => ts.map(re));
+    setTabs((ts) => [...new Set(ts.map(re))]);
     setActive(re);
     setPinned((p) => {
       if (!p || !under(p, from)) return p;
@@ -394,6 +447,30 @@ export default function EditorPage({ id }: { id: string }) {
     applyRemove(path);
     await refreshTree();
     scheduleCompile();
+  };
+
+  /* ---------- project fonts (compiler/fonts) ---------- */
+  // The compiler picks these files up by itself; this only lets the font manager read and change them.
+  const fontFiles = useMemo(() => files.filter((f) => isProjectFont(f.path)), [files]);
+  const fontTarget: FontTarget = {
+    files: fontFiles,
+    read: (path) => readFile(id, path),
+    add: async (incoming: ProjectFile[]) => {
+      await flush();
+      const fresh = await changedFiles(incoming, new Set((await listTree(id)).files.map((f) => f.path)), (p) => readFile(id, p));
+      const targets = await resolveTargets(fresh.map((f) => ({ path: f.path, kind: "file" as const })));
+      if (!targets) return false;
+      for (const [i, f] of fresh.entries()) if (targets[i]) await replaceFile(targets[i]!, decodeFile(targets[i]!, f.data));
+      await refreshTree();
+      scheduleCompile();
+      return true;
+    },
+    remove: (path) => remove(path),
+    insert: active.endsWith(".typ") ? (family) => {
+      const v = editor.current?.view();
+      if (v) insertBlock(v, "typst", fontRule(family));
+      setDlg(null);
+    } : undefined,
   };
 
   /* ---------- sync with other tabs ---------- */
@@ -456,10 +533,15 @@ export default function EditorPage({ id }: { id: string }) {
   };
 
   const uploadFiles = async (list: File[], dir: string) => {
-    for (const f of list) {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      await putFile(join(dir, f.name), decodeFile(f.name, bytes));
-    }
+    if (!list.length) return;
+    try {
+      const targets = await resolveTargets(list.map((f) => ({ path: join(dir, f.name), kind: "file" as const })));
+      if (!targets) return;
+      for (const [i, f] of list.entries()) {
+        const dest = targets[i];
+        if (dest) await replaceFile(dest, decodeFile(dest, new Uint8Array(await f.arrayBuffer())));
+      }
+    } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
     await refreshTree();
     scheduleCompile();
   };
@@ -473,15 +555,19 @@ export default function EditorPage({ id }: { id: string }) {
     try {
       const tree = await listTree(id);
       const plan = planImport(picked, dir, new Set([...tree.files.map((f) => f.path), ...tree.dirs]));
+      // Only loose files can meet a taken name (folders already got a free one). Ask before anything is written.
+      const targets = await resolveTargets(plan.files.map((f) => ({ path: f.dest, kind: "file" as const })), plan.dirs);
+      if (!targets) return;
       for (const d of plan.dirs) await createDir(id, d);
       if (plan.dirs.length) post({ type: "tree" });
-      const queue = [...plan.files];
+      const queue = plan.files.flatMap(({ file }, i) => (targets[i] ? [{ file, dest: targets[i]! }] : []));
+      const count = queue.length;
       await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
-        for (let f = queue.shift(); f; f = queue.shift()) await putFile(f.dest, decodeFile(f.dest, new Uint8Array(await f.file.arrayBuffer())));
+        for (let f = queue.shift(); f; f = queue.shift()) await replaceFile(f.dest, decodeFile(f.dest, new Uint8Array(await f.file.arrayBuffer())));
       }));
       setNotice(plan.folders.length
-        ? t("editor.status.uploadedFolder", { count: plan.files.length, name: plan.folders.length === 1 ? plan.folders[0] : `${plan.folders.length}` })
-        : t("editor.status.uploadedFiles", { count: plan.files.length }));
+        ? t("editor.status.uploadedFolder", { count, name: plan.folders.length === 1 ? plan.folders[0] : `${plan.folders.length}` })
+        : t("editor.status.uploadedFiles", { count }));
     } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
     await refreshTree();
     scheduleCompile();
@@ -489,30 +575,46 @@ export default function EditorPage({ id }: { id: string }) {
   /** The drop is read here, synchronously, and imported when the walk of the folders is done. */
   const importDrop = (dt: DataTransfer, dir: string) => { void readDrop(dt).then((picked) => importPicked(picked, dir)); };
   /**
-   * Files pasted or dropped into the editor: stored in /assets (created on demand, names kept unique) and inserted at
-   * the cursor as an image, or as a link for anything that is not an image, on a line of their own.
+   * Files pasted or dropped into the editor: stored in /assets/<kind> (created on demand, names kept unique) and inserted
+   * at the cursor as an image, or as a link for anything that is not an image, on a line of their own.
    */
-  /** Stores one file in /assets under a name that is not taken yet; returns its path in the project. */
+  /** Every file and folder path in the project. */
+  const takenPaths = async () => { const tree = await listTree(id); return new Set([...tree.files.map((f) => f.path), ...tree.dirs]); };
+  /** Stores one file under a name that is not taken yet; returns its path in the project. */
   const storeFile = async (file: File, taken: Set<string>): Promise<string> => {
     if (file.type.startsWith("image/") && !isInsertableImage(assetName(file.name, file.type))) file = (await convertToPng(file)) ?? file;
-    const dest = `${ASSETS_DIR}/${uniqueName(assetName(file.name, file.type), (n) => taken.has(`${ASSETS_DIR}/${n}`))}`;
+    const name = assetName(file.name, file.type), folder = assetDir(name, file.type);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Nothing is awaited between picking the name and claiming it, so two pastes at once cannot get the same one.
+    const dest = `${folder}/${uniqueName(name, (n) => taken.has(`${folder}/${n}`) || contents.current.has(`${folder}/${n}`))}`;
     taken.add(dest);
-    await putFile(dest, decodeFile(dest, new Uint8Array(await file.arrayBuffer())));
+    await putFile(dest, decodeFile(dest, bytes));
     return dest;
+  };
+  /** Tells the person the name(s) a document has to use for fonts they just pasted or dropped. */
+  const announceFonts = async (paths: string[]) => {
+    const { client, ready } = getCompiler();
+    await ready;
+    const found = new Set<string>();
+    for (const p of paths) for (const n of await client.fontFamilies(contents.current.get(p) as Uint8Array)) found.add(n);
+    if (found.size) setNotice(t("editor.status.fontsAdded", { rules: [...found].map(fontRule).join("  ") }));
+    scheduleCompile();
   };
   const pasteFiles = async (list: File[], at: number | null) => {
     const path = activeRef.current;
     if (!path || !(isTyp || isMd)) return;
     const lang = isMd ? "markdown" : "typst";
-    const blocks: string[] = [];
+    const blocks: string[] = [], fonts: string[] = [];
     try {
-      const taken = new Set((await listTree(id)).files.map((f) => f.path));
+      const taken = await takenPaths();
       for (const file of list) {
         const dest = await storeFile(file, taken);
-        blocks.push(snippetFor(lang, relativePath(path, dest), isInsertableImage(dest)));
+        if (isProjectFont(dest)) fonts.push(dest); // a font is not something a document links to
+        else blocks.push(snippetFor(lang, relativePath(path, dest), isInsertableImage(dest)));
       }
     } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
     await refreshTree();
+    if (fonts.length) await announceFonts(fonts);
     const v = view();
     if (blocks.length && v && activeRef.current === path) insertBlock(v, lang, blocks.join(lang === "markdown" ? "\n\n" : "\n"), at ?? undefined);
   };
@@ -523,7 +625,7 @@ export default function EditorPage({ id }: { id: string }) {
   const storeImages = async (list: File[]): Promise<(string | null)[]> => {
     const out: (string | null)[] = [];
     try {
-      const taken = new Set((await listTree(id)).files.map((f) => f.path));
+      const taken = await takenPaths();
       for (const file of list) {
         try {
           const dest = await storeFile(file, taken);
@@ -623,12 +725,19 @@ export default function EditorPage({ id }: { id: string }) {
   const [dropHint, setDropHint] = useState(false);
   const carriesFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   const handledByAnArea = (e: React.DragEvent) => !!(e.target as Element).closest?.('.cm-editor, [data-file-tree]');
-  const canDrop = !dlg;
+  const canDrop = !dlg && !conflict;
   const saveToAssets = async (list: File[]) => {
     try {
-      const taken = new Set((await listTree(id)).files.map((f) => f.path));
-      for (const file of list) await storeFile(file, taken);
-      setNotice(t("editor.status.droppedToAssets", { count: list.length, dir: ASSETS_DIR }));
+      const taken = await takenPaths();
+      const folders = new Set<string>();
+      const fonts: string[] = [];
+      for (const file of list) {
+        const dest = await storeFile(file, taken);
+        folders.add(dest.slice(0, dest.lastIndexOf("/")));
+        if (isProjectFont(dest)) fonts.push(dest);
+      }
+      setNotice(t("editor.status.droppedToAssets", { count: list.length, dir: [...folders].join(", ") }));
+      if (fonts.length) await announceFonts(fonts);
     } catch (e) { setNotice(t("editor.status.pasteFailed", { message: e instanceof Error ? e.message : String(e) })); }
     await refreshTree();
   };
@@ -650,7 +759,7 @@ export default function EditorPage({ id }: { id: string }) {
       setDropHint(false);
       if (!carriesFiles(e) || handledByAnArea(e)) return;
       e.preventDefault();
-      if (dlg) return;
+      if (!canDrop) return;
       if (hasDirectory(e.dataTransfer)) { importDrop(e.dataTransfer, ""); return; } // a folder can only be imported, as in a file manager
       const list = Array.from(e.dataTransfer.files);
       if (list.length) void dropAtEnd(list);
@@ -700,8 +809,7 @@ export default function EditorPage({ id }: { id: string }) {
     let name = "image";
     try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || "image"); } catch { /* keep the default */ }
     if (!blob.type.startsWith("image/") && !isInsertableImage(name)) throw new Error(t("editor.insert.notImage"));
-    const taken = new Set((await listTree(id)).files.map((f) => f.path));
-    const dest = await storeFile(new File([blob], name, { type: blob.type }), taken);
+    const dest = await storeFile(new File([blob], name, { type: blob.type }), await takenPaths());
     await refreshTree();
     return dest;
   };
@@ -919,7 +1027,7 @@ export default function EditorPage({ id }: { id: string }) {
       />
 
       <div className="flex min-h-0 flex-1">
-        <AppRail current="editor" onSettings={() => setDlg({ kind: "settings" })} tools={<>
+        <AppRail current="editor" onFonts={() => setDlg({ kind: "fonts" })} onSettings={() => setDlg({ kind: "settings" })} tools={<>
           {rail("files", t("editor.panels.files"), <FolderTree size={19} />)}
           {rail("search", t("editor.panels.search"), <Search size={19} />)}
           {rail("outline", t("editor.panels.outline"), <ListTree size={19} />)}
@@ -1056,6 +1164,11 @@ export default function EditorPage({ id }: { id: string }) {
       <input ref={(el) => { folderInput.current = el; el?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(e) => { void importPicked(pickedFromInput(Array.from(e.target.files ?? [])), uploadDir.current); e.target.value = ""; }} />
 
       {presenting && <Presenter svg={presenting.svg} pages={ctrl.current?.pages ?? []} start={presenting.start} onClose={() => setPresenting(null)} />}
+      {dlg?.kind === "fonts" && (
+        <Dialog title={t("fonts.title")} size="xl" onClose={() => { if (!conflict) setDlg(null); }}>
+          <FontManager target={fontTarget} />
+        </Dialog>
+      )}
       {dlg?.kind === "settings" && <SettingsDialog onClose={() => setDlg(null)} />}
       {dlg?.kind === "confirm" && (
         <Dialog title={dlg.title} onClose={() => setDlg(null)} footer={<><Button variant="ghost" onClick={() => setDlg(null)}>{t("common.cancel")}</Button><Button variant="danger" onClick={() => { dlg.onOk(); setDlg(null); }}>{t("common.delete")}</Button></>}>
@@ -1072,6 +1185,7 @@ export default function EditorPage({ id }: { id: string }) {
       {dlg?.kind === "link" && <LinkDialog selected={dlg.selected} files={files} onInsert={insertLink} onClose={() => setDlg(null)} />}
       {dlg?.kind === "symbols" && <SymbolsDialog onInsert={insertSymbol} onClose={() => setDlg(null)} />}
       {dlg?.kind === "prompt" && <PromptDialog {...dlg} onClose={() => setDlg(null)} />}
+      {conflict && <ConflictDialog key={conflict.key} conflict={conflict} onAnswer={conflict.done} />}
     </div>
   );
 }

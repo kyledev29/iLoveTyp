@@ -1,13 +1,34 @@
 import type { FmtLang } from "./format";
+import { PROJECT_FONTS, isFontFile } from "../fonts/paths";
 
-/** Folder (at the project root) that pasted and dropped files are stored in. */
+/** Folder (at the project root) that pasted and dropped files are stored in, sorted into one subfolder per kind. */
 export const ASSETS_DIR = "assets";
+
+const ASSET_KINDS: [folder: string, ext: RegExp][] = [
+  ["media", /^(png|jpe?g|gif|webp|svg|bmp|tiff?|avif|heic|heif|ico|psd|mp4|m4v|mov|webm|mkv|avi|ogv|mp3|wav|ogg|oga|flac|m4a|aac|opus)$/],
+  ["documents", /^(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|epub|txt|md|markdown|html?|tex)$/],
+  ["data", /^(csv|tsv|json5?|jsonc|ya?ml|toml|xml|sqlite3?|db|parquet)$/],
+  ["bibliography", /^(bib|bibtex|ris|csl)$/],
+  ["fonts", /^(ttf|otf|ttc|woff2?)$/],
+  ["code", /^(typ|js|mjs|cjs|ts|jsx|tsx|css|scss|less|py|rb|php|java|c|h|cpp|hpp|cs|go|rs|sh|bash|lua|r|kt|swift|sql|nix|wasm)$/],
+  ["archives", /^(zip|tar|gz|tgz|bz2|xz|7z|rar)$/],
+];
+
+/** `assets/<kind>` (or the project font folder) for a file: decided by its extension, then by its MIME type; `assets/other` when neither tells. */
+export function assetDir(name: string, mime = ""): string {
+  if (isFontFile(name)) return PROJECT_FONTS; // fonts Typst can use go where the compiler looks for them
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const kind = ASSET_KINDS.find(([, re]) => re.test(ext))?.[0]
+    ?? (/^(image|video|audio)\//i.test(mime) ? "media" : /^font\//i.test(mime) ? "fonts" : /^text\//i.test(mime) ? "documents" : "other");
+  return `${ASSETS_DIR}/${kind}`;
+}
 
 /** Image formats both Typst and a browser can show, so they are inserted as images. */
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
 const MIME_EXT: Record<string, string> = {
   "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg",
   "image/bmp": "bmp", "image/x-ms-bmp": "bmp", "image/tiff": "tiff", "image/avif": "avif", "image/heic": "heic", "image/x-icon": "ico",
+  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg", "audio/mp4": "m4a",
   "application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv", "application/json": "json", "application/zip": "zip",
 };
 

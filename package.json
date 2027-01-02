@@ -13,7 +13,9 @@
     "test:paste": "tsx scripts/test-paste.ts",
     "test:upload": "tsx scripts/test-upload.ts",
     "test:insert": "tsx scripts/test-insert.ts",
-    "test:regressions": "tsx scripts/test-regressions.ts"
+    "test:regressions": "tsx scripts/test-regressions.ts",
+    "test:conflicts": "tsx scripts/test-conflicts.ts",
+    "test:fonts": "tsx scripts/test-fonts.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
